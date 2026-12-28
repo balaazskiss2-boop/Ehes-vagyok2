@@ -1,10 +1,9 @@
-// Firebase Console > Project settings > Your apps > Web app config
-// Cseréld ki a saját projekted adataira. Jelszót SOHA ne írj ide.
 export const firebaseConfig = {
-  apiKey: "IDE_IRD_AZ_API_KEY_T",
-  authDomain: "IDE_A_PROJEKT.firebaseapp.com",
-  projectId: "IDE_A_PROJEKT",
-  storageBucket: "IDE_A_PROJEKT.firebasestorage.app",
-  messagingSenderId: "IDE_AZ_SENDER_ID",
-  appId: "IDE_AZ_APP_ID"
+  apiKey: "AIzaSyC0ek7w9HCdQ_BniebULsyHZB0ctsbB7Lo",
+  authDomain: "ehes-vagyok.firebaseapp.com",
+  projectId: "ehes-vagyok",
+  storageBucket: "ehes-vagyok.firebasestorage.app",
+  messagingSenderId: "1037154375440",
+  appId: "1:1037154375440:web:e881ce8b3dc6b676927795",
+  measurementId: "G-8JJ08SGJG5"
 };
