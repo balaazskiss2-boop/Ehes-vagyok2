@@ -1,456 +1,301 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-
-import {
-getAuth,
-signInWithEmailAndPassword,
-onAuthStateChanged,
-signOut
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-
-import {
-getFirestore,
-collection,
-addDoc,
-onSnapshot,
-doc,
-updateDoc,
-query,
-orderBy,
-serverTimestamp
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-
+import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, collection, addDoc, onSnapshot, doc, runTransaction,
+  query, orderBy, serverTimestamp, setDoc, deleteDoc }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 
-const foods = [
-["🍳","Rántotta"],
-["🥞","Palacsinta"],
-["🍕","Pizza"],
-["🍔","Hamburger"],
-["🥪","Szendvics"],
-["🍝","Tészta"],
-["🥓","Sült bacon"],
-["🍗","Rántott hús"]
-];
-
-let selected = "Rántotta";
-let currentUser = null;
-let unsubscribeOrders = null;
-
-const $ = id => document.getElementById(id);
-
+const endpoint = "https://ehes-vagyok-push.balaazskiss2.workers.dev/notify";
+const vapidKey = "BE3Im-R6ZubxLfFUSpKA8nNvKZtzZ3ysRxhHgyD5SRsnTYYEr8LU8NuFsz5IL7WeOakM57yVLyEOX1RJhiFnQ38";
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
-const ordersRef = collection(db, "orders");
-
-// Ételválasztó
-foods.forEach(([emoji, name]) => {
-const b = document.createElement("button");
-b.className = "food" + (name === selected ? " selected" : "");
-b.innerHTML = `<span>${emoji}</span>${name}`;
-
-b.onclick = () => {
-selected = name;
-document.querySelectorAll(".food").forEach(x =>
-x.classList.remove("selected")
-);
-b.classList.add("selected");
-$("customFood").value = "";
+const orders = collection(db, "orders");
+const $ = id => document.getElementById(id);
+const foods = [
+  ["🍳","Rántotta"], ["🥞","Palacsinta"], ["🍕","Pizza"],
+  ["🍔","Hamburger"], ["🥪","Szendvics"], ["🍝","Tészta"],
+  ["🥓","Sült bacon"], ["🍗","Rántott hús"]
+];
+const labels = {
+  pending:"⏳ Válaszra vár", accepted:"✅ Elfogadva",
+  rejected:"❌ Elutasítva", ready:"🎉 Elkészült"
 };
+let selected = foods[0][1];
+let stopOrders;
+const busy = new Set();
 
-$("foods").append(b);
-});
-
-// Lapváltás
-function tab(which) {
-$("orderView").hidden = which !== "order";
-$("dadView").hidden = which !== "dad";
-$("orderTab").classList.toggle("active", which === "order");
-$("dadTab").classList.toggle("active", which === "dad");
+function button(label, cls, click) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = label;
+  b.className = cls;
+  b.onclick = click;
+  return b;
 }
 
+for (const [emoji,name] of foods) {
+  const b = button(name, "food", () => {
+    selected = name;
+    document.querySelectorAll(".food").forEach(x => x.classList.toggle("selected", x === b));
+    $("customFood").value = "";
+  });
+  const icon = document.createElement("span");
+  icon.textContent = emoji;
+  b.prepend(icon);
+  b.classList.toggle("selected", selected === name);
+  $("foods").append(b);
+}
+
+function tab(which) {
+  for (const id of ["order","dad"]) {
+    $(id+"View").hidden = id !== which;
+    $(id+"Tab").classList.toggle("active", id === which);
+  }
+}
 $("orderTab").onclick = () => tab("order");
 $("dadTab").onclick = () => tab("dad");
 
-// Bejelentkezés
 $("loginButton").onclick = async () => {
-const email = $("email").value.trim();
-const password = $("password").value;
-
-$("loginMessage").textContent = "";
-
-if (!email || !password) {
-$("loginMessage").textContent = "Add meg az e-mail-címedet és a jelszavadat!";
-return;
-}
-
-$("loginButton").disabled = true;
-
-try {
-await signInWithEmailAndPassword(auth, email, password);
-} catch (error) {
-console.error(error);
-$("loginMessage").textContent =
-"Nem sikerült belépni. Ellenőrizd az e-mail-címet és a jelszót!";
-} finally {
-$("loginButton").disabled = false;
-}
-};
-
-// Enter billentyűvel is lehessen belépni
-$("password").addEventListener("keydown", event => {
-if (event.key === "Enter") $("loginButton").click();
-});
-
-// Kijelentkezés
-$("logoutButton").onclick = async () => {
-await signOut(auth);
-};
-
-// Bejelentkezési állapot figyelése
-onAuthStateChanged(auth, user => {
-currentUser = user;
-
-if (unsubscribeOrders) {
-unsubscribeOrders();
-unsubscribeOrders = null;
-}
-
-$("loginView").hidden = !!user;
-$("appView").hidden = !user;
-
-if (!user) {
-$("password").value = "";
-$("loginMessage").textContent = "";
-return;
-}
-
-$("welcome").textContent =
-`Szia! ${user.email} ❤️`;
-
-startOrders();
-});
-
-// Rendelés küldése
-$("sendOrder").onclick = async () => {
-if (!currentUser) return;
-
-const food = $("customFood").value.trim() || selected;
-
-if (!food) return;
-
-$("sendOrder").disabled = true;
-
-try {
-await addDoc(ordersRef, {
-food,
-note: $("note").value.trim(),
-status: "pending",
-createdBy: currentUser.uid,
-createdByEmail: currentUser.email,
-createdAt: serverTimestamp()
-});
-
-$("myStatus").textContent =
-`Elküldve: ${food}. A család látja a rendelést! ❤️`;
-
-$("customFood").value = "";
-$("note").value = "";
-} catch (error) {
-console.error(error);
-$("myStatus").textContent =
-"Nem sikerült elküldeni. Ellenőrizd a Firebase beállításait!";
-} finally {
-$("sendOrder").disabled = false;
-}
-};
-
-// Rendelések figyelése
-function startOrders() {
-const q = query(ordersRef, orderBy("createdAt", "desc"));
-
-unsubscribeOrders = onSnapshot(q, snapshot => {
-$("ordersList").innerHTML = "";
-
-snapshot.forEach(s => {
-const o = s.data();
-if (!o.food) return;
-
-const card = document.createElement("article");
-card.className = "order";
-
-const title = document.createElement("strong");
-title.textContent = "🍽️ " + o.food;
-card.append(title);
-
-const sender = document.createElement("p");
-sender.className = "muted";
-sender.textContent = "Rendelő: " + (o.createdByEmail || "Családtag");
-card.append(sender);
-
-if (o.note) {
-const note = document.createElement("p");
-note.textContent = o.note;
-card.append(note);
-}
-
-const status = document.createElement("p");
-status.className = "muted";
-status.textContent = ({
-pending: "⏳ Válaszra vár",
-accepted: "✅ Elfogadva",
-rejected: "❌ Elutasítva",
-ready: "🎉 Elkészült"
-})[o.status] || o.status;
-
-card.append(status);
-
-if (o.status === "pending") {
-const row = document.createElement("div");
-row.className = "actions";
-
-row.append(
-action("✅ Elfogadom", "accept", () =>
-change(s.id, "accepted")
-),
-action("❌ Elutasítom", "reject", () =>
-change(s.id, "rejected")
-)
-);
-
-card.append(row);
-} else if (o.status === "accepted") {
-card.append(
-action("☑️ Elkészült!", "done", () =>
-change(s.id, "ready")
-)
-);
-}
-
-$("ordersList").append(card);
-});
-}, error => {
-console.error(error);
-$("ordersList").textContent =
-"Nem sikerült betölteni a rendeléseket. Ellenőrizd a jogosultságokat!";
-});
-}
-
-// Műveleti gomb
-function action(label, cls, fn) {
-const b = document.createElement("button");
-b.textContent = label;
-b.className = cls;
-b.onclick = fn;
-return b;
-}
-
-// Rendelés állapotának módosítása
-async function change(id, status) {
-try {
-await updateDoc(doc(db, "orders", id), { status });
-} catch (error) {
-console.error(error);
-alert("Nem sikerült módosítani a rendelést.");
-}
-}
-
-// Service worker
-if ("serviceWorker" in navigator) {
-navigator.serviceWorker
-.register("./service-worker.js")
-.catch(console.error);
-}
-
-// =====================================
-// PUSH ÉRTESÍTÉSEK
-// =====================================
-
-import {
-  getMessaging,
-  getToken,
-  onMessage,
-  isSupported
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging.js";
-
-import {
-  setDoc,
-  deleteDoc
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-
-const vapidKey =
-  "BE3Im-R6ZubxLfFUSpKA8nNvKZtzZ3ysRxhHgyD5SRsnTYYEr8LU8NuFsz5IL7WeOakM57yVLyEOX1RJhiFnQ38";
-
-// Értesítési gomb létrehozása
-const pushButton = document.createElement("button");
-
-pushButton.type = "button";
-pushButton.textContent = "🔔 Értesítések engedélyezése";
-
-pushButton.style.cssText = `
-  background: #e98232;
-  color: white;
-  border: none;
-  border-radius: 14px;
-  padding: 14px 20px;
-  font-size: 16px;
-  font-weight: bold;
-  cursor: pointer;
-  width: 100%;
-  margin: 12px 0;
-`;
-
-$("welcome").insertAdjacentElement("afterend", pushButton);
-
-let messagingInstance = null;
-
-// Egyedi azonosító az adott készülékhez
-function getDeviceId() {
-  let id = localStorage.getItem("ehesDeviceId");
-
-  if (!id) {
-    id = crypto.randomUUID();
-    localStorage.setItem("ehesDeviceId", id);
-  }
-
-  return id;
-}
-
-// Értesítések bekapcsolása
-async function enablePush() {
-  const user = auth.currentUser;
-  if (!user) return;
-
-  if (!("Notification" in window) ||
-      !("serviceWorker" in navigator)) {
-    alert(
-      "iPhone-on add hozzá az alkalmazást " +
-      "a főképernyőhöz, majd onnan nyisd meg!"
-    );
+  const email = $("email").value.trim();
+  const password = $("password").value;
+  $("loginMessage").textContent = "";
+  if (!email || !password) {
+    $("loginMessage").textContent = "Add meg az e-mail-címedet és a jelszavadat!";
     return;
   }
-
-  pushButton.disabled = true;
-  $("logoutButton").disabled = true;
-
+  $("loginButton").disabled = true;
   try {
-    const permission =
-      await Notification.requestPermission();
-
-    if (permission !== "granted") {
-      alert("Az értesítések engedélyezése elmaradt.");
-      return;
-    }
-
-    if (!(await isSupported())) {
-      alert("Ez a böngésző nem támogatja az értesítéseket.");
-      return;
-    }
-
-    const registration =
-      await navigator.serviceWorker.ready;
-
-    messagingInstance = getMessaging(app);
-
-    const token = await getToken(messagingInstance, {
-      vapidKey: vapidKey,
-      serviceWorkerRegistration: registration
-    });
-
-    if (!token) {
-      throw new Error("Nem érkezett értesítési azonosító.");
-    }
-
-    if (auth.currentUser?.uid !== user.uid) return;
-
-    const deviceId = getDeviceId();
-
-    await setDoc(
-      doc(db, "users", user.uid, "devices", deviceId),
-      {
-        token: token,
-        updatedAt: serverTimestamp()
-      }
-    );
-
-    localStorage.setItem("ehesPushUser", user.uid);
-
-    pushButton.textContent = "✅ Értesítések bekapcsolva";
-    pushButton.style.background = "#269b55";
-
-  } catch (error) {
-    console.error("Push hiba:", error);
-
-    alert(
-      "Nem sikerült bekapcsolni az értesítéseket.\n" +
-      (error.code || error.message)
-    );
+    await signInWithEmailAndPassword(auth,email,password);
+  } catch {
+    $("loginMessage").textContent = "Nem sikerült belépni. Ellenőrizd az e-mail-címet és a jelszót!";
   } finally {
-    pushButton.disabled = false;
-    $("logoutButton").disabled = false;
+    $("loginButton").disabled = false;
+  }
+};
+$("password").addEventListener("keydown", e => {
+  if (e.key === "Enter") $("loginButton").click();
+});
+
+const pushButton = button("🔔 Értesítések engedélyezése","",() => enablePush(true));
+pushButton.style.cssText = "background:#b94a0a;color:white;border:0;border-radius:14px;padding:14px 20px;font-size:16px;font-weight:bold;cursor:pointer;width:100%;margin:12px 0";
+const notice = document.createElement("div");
+notice.setAttribute("role","status");
+notice.style.cssText = "white-space:pre-line;overflow-wrap:anywhere;margin-bottom:8px";
+$("welcome").after(pushButton,notice);
+
+// Az értesítés külön kérés. A mentést soha nem ismételjük meg miatta.
+async function notify(user,orderId,status) {
+  const current = () => auth.currentUser?.uid === user.uid;
+  if (!current()) return;
+  try {
+    const token = await user.getIdToken();
+    if (!current()) return;
+    const response = await fetch(endpoint,{
+      method:"POST",redirect:"error",keepalive:true,
+      headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},
+      body:JSON.stringify({orderId,status})
+    });
+    const data = await response.json();
+    if (!current()) return;
+    if (!response.ok) {
+      notice.textContent = "Mentve. Az értesítésküldés hibakódja: " + (data.error || response.status);
+    } else if (data.reason === "NO_DEVICES") {
+      notice.textContent = "Mentve. A címzetteknél még nincs regisztrált készülék.";
+    } else if (data.failed) {
+      notice.textContent = "Mentve. Néhány készülékre nem sikerült elküldeni az értesítést.";
+    } else if (data.sent > 0) {
+      notice.textContent = "Mentve. A Firebase átvette az értesítést. Készülékek száma: " + data.sent;
+    }
+  } catch {
+    if (current()) notice.textContent = "Mentve. Az értesítés küldését nem sikerült ellenőrizni.";
   }
 }
 
-pushButton.onclick = enablePush;
-
-// Értesítés fogadása megnyitott alkalmazásnál
-isSupported().then(supported => {
-  if (!supported) return;
-
-  messagingInstance = getMessaging(app);
-
-  onMessage(messagingInstance, payload => {
-    if (!auth.currentUser) return;
-
-    const title =
-      payload.notification?.title || "Éhes vagyok";
-
-    const body =
-      payload.notification?.body || "";
-
-    alert(title + "\n\n" + body);
-  });
-}).catch(console.error);
-
-// Gomb alaphelyzetbe állítása belépéskor
-onAuthStateChanged(auth, user => {
-  pushButton.hidden = !user;
-
-  pushButton.textContent =
-    "🔔 Értesítések engedélyezése";
-
-  pushButton.style.background = "#e98232";
-
-  if (
-    user &&
-    localStorage.getItem("ehesPushUser") === user.uid &&
-    "Notification" in window &&
-    Notification.permission === "granted"
-  ) {
-    enablePush();
-  }
-});
-
-// Kijelentkezéskor a készülék leválasztása
-$("logoutButton").onclick = async () => {
+$("sendOrder").onclick = async () => {
   const user = auth.currentUser;
-
+  const food = $("customFood").value.trim() || selected;
+  if (!user || !food || $("sendOrder").disabled) return;
+  $("sendOrder").disabled = true;
+  notice.textContent = "";
   try {
-    if (
-      user &&
-      localStorage.getItem("ehesPushUser") === user.uid
-    ) {
-      await deleteDoc(
-        doc(db, "users", user.uid, "devices", getDeviceId())
-      );
-
-      localStorage.removeItem("ehesPushUser");
-    }
-
-    await signOut(auth);
-
-  } catch (error) {
-    console.error(error);
-    alert("Nem sikerült kijelentkezni. Próbáld újra!");
+    const ref = await addDoc(orders,{
+      food,note:$("note").value.trim(),status:"pending",
+      createdBy:user.uid,createdByEmail:user.email,createdAt:serverTimestamp()
+    });
+    if (auth.currentUser?.uid !== user.uid) return;
+    $("myStatus").textContent = "Elküldve: "+food+". A család látja a rendelést! ❤️";
+    $("customFood").value = "";
+    $("note").value = "";
+    void notify(user,ref.id,"pending");
+  } catch {
+    $("myStatus").textContent = "Nem sikerült elmenteni a rendelést.";
+  } finally {
+    $("sendOrder").disabled = false;
   }
 };
+
+async function change(id,status) {
+  const user = auth.currentUser;
+  if (!user || busy.has(id)) return;
+  busy.add(id);
+  notice.textContent = "";
+  try {
+    const ref = doc(orders,id);
+    const changed = await runTransaction(db,async tx => {
+      const previous = await tx.get(ref);
+      const expected = status === "ready" ? "accepted" : "pending";
+      if (previous.data()?.status !== expected) return false;
+      tx.update(ref,{status,changedBy:user.uid,changedAt:serverTimestamp()});
+      return true;
+    });
+    if (changed) void notify(user,id,status);
+    else notice.textContent = "A rendelés állapota közben megváltozott.";
+  } catch {
+    notice.textContent = "Nem sikerült módosítani a rendelést. Ellenőrizd az internetkapcsolatot!";
+  } finally {
+    busy.delete(id);
+  }
+}
+
+function render(snapshot) {
+  const list = $("ordersList");
+  list.replaceChildren();
+  snapshot.forEach(s => {
+    const o = s.data();
+    if (!o.food) return;
+    const card = document.createElement("article");
+    card.className = "order";
+    function line(tag,text,cls="") {
+      const element = document.createElement(tag);
+      element.textContent = text;
+      element.className = cls;
+      card.append(element);
+    }
+    line("strong","🍽️ "+o.food);
+    line("p","Rendelő: "+(o.createdByEmail || "Családtag"),"muted");
+    if (o.note) line("p",o.note);
+    line("p",labels[o.status] || o.status,"muted");
+    if (o.status === "pending") {
+      const row = document.createElement("div");
+      row.className = "actions";
+      row.append(button("✅ Elfogadom","accept",()=>change(s.id,"accepted")),
+        button("❌ Elutasítom","reject",()=>change(s.id,"rejected")));
+      card.append(row);
+    } else if (o.status === "accepted") {
+      card.append(button("☑️ Elkészült!","done",()=>change(s.id,"ready")));
+    }
+    list.append(card);
+  });
+}
+
+// A meglévő GitHub Pages-almappában regisztrált service workert használjuk.
+const registration = "serviceWorker" in navigator
+  ? navigator.serviceWorker.register("./service-worker.js").catch(()=>null)
+  : Promise.resolve(null);
+let messagingPromise;
+function loadMessaging() {
+  if (!messagingPromise) {
+    messagingPromise = import("https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging.js")
+      .then(async sdk => {
+        if (!(await sdk.isSupported())) throw Error("UNSUPPORTED");
+        const messaging = sdk.getMessaging(app);
+        sdk.onMessage(messaging,payload => {
+          if (auth.currentUser) {
+            alert([payload.notification?.title || "Éhes vagyok",payload.notification?.body]
+              .filter(Boolean).join("\n"));
+          }
+        });
+        return {sdk,messaging};
+      }).catch(e => { messagingPromise = null; throw e; });
+  }
+  return messagingPromise;
+}
+function deviceRef(uid) {
+  let id = localStorage.getItem("ehesDeviceId");
+  if (!id) {
+    id = crypto.randomUUID();
+    localStorage.setItem("ehesDeviceId",id);
+  }
+  return doc(db,"users",uid,"devices",id);
+}
+function showPush(active) {
+  pushButton.textContent = active ? "✅ Értesítések bekapcsolva" : "🔔 Értesítések engedélyezése";
+  pushButton.style.background = active ? "#197245" : "#b94a0a";
+}
+async function enablePush(manual) {
+  const user = auth.currentUser;
+  if (!user || pushButton.disabled) return;
+  const help = "iPhone-on nyisd meg az oldalt Safariban, majd a Megosztás menüből add a főképernyőhöz. Indítsd el az ikonjával!";
+  if (!("Notification" in window) || !("serviceWorker" in navigator) ||
+      (navigator.standalone === false && /iPhone|iPad|iPod/.test(navigator.userAgent))) {
+    if (manual) notice.textContent = help;
+    return;
+  }
+  pushButton.disabled = $("logoutButton").disabled = true;
+  let timer;
+  try {
+    const permission = manual ? await Notification.requestPermission() : Notification.permission;
+    if (permission !== "granted") {
+      showPush(false);
+      notice.textContent = "Az értesítésekhez engedély szükséges. Ellenőrizd az értesítési beállításokat!";
+      return;
+    }
+    const {sdk,messaging} = await loadMessaging();
+    const reg = await registration;
+    if (!reg) throw Error("SERVICE_WORKER");
+    if (!reg.active) await Promise.race([navigator.serviceWorker.ready,
+      new Promise((_,reject)=>{ timer = setTimeout(()=>reject(Error("SERVICE_WORKER")),15000); })]);
+    const token = await sdk.getToken(messaging,{vapidKey,serviceWorkerRegistration:reg});
+    if (!token || auth.currentUser?.uid !== user.uid) throw Error("TOKEN");
+    await setDoc(deviceRef(user.uid),{token,updatedAt:serverTimestamp()});
+    localStorage.setItem("ehesPushUser",user.uid);
+    showPush(true);
+    if (manual) notice.textContent = "Ezt a készüléket regisztráltuk az értesítésekhez.";
+  } catch (e) {
+    showPush(false);
+    notice.textContent = e.message === "UNSUPPORTED" ? help :
+      "Az értesítések beállítása nem sikerült. Hibakód: "+(e.code || (e.message === "SERVICE_WORKER" ? e.message : "PUSH"));
+  } finally {
+    clearTimeout(timer);
+    pushButton.disabled = $("logoutButton").disabled = false;
+  }
+}
+
+$("logoutButton").onclick = async () => {
+  const user = auth.currentUser;
+  if (!user) return;
+  pushButton.disabled = $("logoutButton").disabled = true;
+  try {
+    if (localStorage.getItem("ehesPushUser") === user.uid) {
+      await deleteDoc(deviceRef(user.uid));
+      localStorage.removeItem("ehesPushUser");
+    }
+    await signOut(auth);
+  } catch {
+    notice.textContent = "Nem sikerült kijelentkezni. Ellenőrizd az internetkapcsolatot és próbáld újra!";
+  } finally {
+    pushButton.disabled = $("logoutButton").disabled = false;
+  }
+};
+
+onAuthStateChanged(auth,user => {
+  stopOrders?.();
+  stopOrders = null;
+  $("loginView").hidden = !!user;
+  $("appView").hidden = !user;
+  $("ordersList").replaceChildren();
+  $("password").value = "";
+  $("myStatus").textContent = $("loginMessage").textContent = notice.textContent = "";
+  $("welcome").textContent = user ? "Szia! "+user.email+" ❤️" : "";
+  pushButton.hidden = !user;
+  showPush(false);
+  if (!user) return;
+  stopOrders = onSnapshot(query(orders,orderBy("createdAt","desc")),render,()=>{
+    $("ordersList").textContent = "Nem sikerült betölteni a rendeléseket. Ellenőrizd a jogosultságokat!";
+  });
+  try {
+    if (localStorage.getItem("ehesPushUser") === user.uid) void enablePush(false);
+  } catch { notice.textContent = "A böngésző nem engedi a helyi adattárolást."; }
+});
