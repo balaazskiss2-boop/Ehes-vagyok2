@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#fff0d9"><link rel="manifest" href="manifest.json">
+  <title>Éhes vagyok</title><link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="app">
+    <header><div class="logo">🍽️</div><div><h1>Éhes vagyok</h1><p>Mit főzzünk ma? 😋</p></div></header>
+    <nav><button id="orderTab" class="active">🙋 Rendelés</button><button id="dadTab">👨 Apa rendelései</button></nav>
+    <section id="orderView">
+      <h2>Mit szeretnél enni?</h2>
+      <div id="foods" class="foods"></div>
+      <label for="customFood">Egyéb étel</label><input id="customFood" placeholder="Pl. sajtos melegszendvics">
+      <label for="note">Üzenet apának (nem kötelező)</label><textarea id="note" placeholder="Pl. sok sajttal kérem ❤️"></textarea>
+      <button id="sendOrder" class="primary">🍽️ Megrendelem!</button>
+      <p id="myStatus" class="status">Még nincs elküldött rendelés.</p>
+    </section>
+    <section id="dadView" hidden>
+      <h2>Beérkezett rendelések</h2><div id="ordersList"><p class="muted">A rendelések itt jelennek meg, ha beállítottuk a közös online adatbázist.</p></div>
+    </section>
+    <footer>❤️ Készült szeretettel</footer>
+  </main>
+  <script type="module" src="app.js"></script>
+</body></html>

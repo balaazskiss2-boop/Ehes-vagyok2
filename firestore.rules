@@ -1,0 +1,10 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // DEMO ONLY: this permits public read/write. Before real family use,
+    // add Firebase Authentication and restrict access to your two accounts.
+    match /orders/{orderId} {
+      allow read, write: if true;
+    }
+  }
+}

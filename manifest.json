@@ -1,0 +1,5 @@
+{
+  "name":"Éhes vagyok","short_name":"Éhes vagyok","start_url":"/","display":"standalone",
+  "background_color":"#fff8ee","theme_color":"#fff0d9",
+  "icons":[{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+}
