@@ -261,3 +261,196 @@ navigator.serviceWorker
 .register("./service-worker.js")
 .catch(console.error);
 }
+
+// =====================================
+// PUSH ÉRTESÍTÉSEK
+// =====================================
+
+import {
+  getMessaging,
+  getToken,
+  onMessage,
+  isSupported
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging.js";
+
+import {
+  setDoc,
+  deleteDoc
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const vapidKey =
+  "BE3Im-R6ZubxLfFUSpKA8nNvKZtzZ3ysRxhHgyD5SRsnTYYEr8LU8NuFsz5IL7WeOakM57yVLyEOX1RJhiFnQ38";
+
+// Értesítési gomb létrehozása
+const pushButton = document.createElement("button");
+
+pushButton.type = "button";
+pushButton.textContent = "🔔 Értesítések engedélyezése";
+
+pushButton.style.cssText = `
+  background: #e98232;
+  color: white;
+  border: none;
+  border-radius: 14px;
+  padding: 14px 20px;
+  font-size: 16px;
+  font-weight: bold;
+  cursor: pointer;
+  width: 100%;
+  margin: 12px 0;
+`;
+
+$("welcome").insertAdjacentElement("afterend", pushButton);
+
+let messagingInstance = null;
+
+// Egyedi azonosító az adott készülékhez
+function getDeviceId() {
+  let id = localStorage.getItem("ehesDeviceId");
+
+  if (!id) {
+    id = crypto.randomUUID();
+    localStorage.setItem("ehesDeviceId", id);
+  }
+
+  return id;
+}
+
+// Értesítések bekapcsolása
+async function enablePush() {
+  const user = auth.currentUser;
+  if (!user) return;
+
+  if (!("Notification" in window) ||
+      !("serviceWorker" in navigator)) {
+    alert(
+      "iPhone-on add hozzá az alkalmazást " +
+      "a főképernyőhöz, majd onnan nyisd meg!"
+    );
+    return;
+  }
+
+  pushButton.disabled = true;
+  $("logoutButton").disabled = true;
+
+  try {
+    const permission =
+      await Notification.requestPermission();
+
+    if (permission !== "granted") {
+      alert("Az értesítések engedélyezése elmaradt.");
+      return;
+    }
+
+    if (!(await isSupported())) {
+      alert("Ez a böngésző nem támogatja az értesítéseket.");
+      return;
+    }
+
+    const registration =
+      await navigator.serviceWorker.ready;
+
+    messagingInstance = getMessaging(app);
+
+    const token = await getToken(messagingInstance, {
+      vapidKey: vapidKey,
+      serviceWorkerRegistration: registration
+    });
+
+    if (!token) {
+      throw new Error("Nem érkezett értesítési azonosító.");
+    }
+
+    if (auth.currentUser?.uid !== user.uid) return;
+
+    const deviceId = getDeviceId();
+
+    await setDoc(
+      doc(db, "users", user.uid, "devices", deviceId),
+      {
+        token: token,
+        updatedAt: serverTimestamp()
+      }
+    );
+
+    localStorage.setItem("ehesPushUser", user.uid);
+
+    pushButton.textContent = "✅ Értesítések bekapcsolva";
+    pushButton.style.background = "#269b55";
+
+  } catch (error) {
+    console.error("Push hiba:", error);
+
+    alert(
+      "Nem sikerült bekapcsolni az értesítéseket.\n" +
+      (error.code || error.message)
+    );
+  } finally {
+    pushButton.disabled = false;
+    $("logoutButton").disabled = false;
+  }
+}
+
+pushButton.onclick = enablePush;
+
+// Értesítés fogadása megnyitott alkalmazásnál
+isSupported().then(supported => {
+  if (!supported) return;
+
+  messagingInstance = getMessaging(app);
+
+  onMessage(messagingInstance, payload => {
+    if (!auth.currentUser) return;
+
+    const title =
+      payload.notification?.title || "Éhes vagyok";
+
+    const body =
+      payload.notification?.body || "";
+
+    alert(title + "\n\n" + body);
+  });
+}).catch(console.error);
+
+// Gomb alaphelyzetbe állítása belépéskor
+onAuthStateChanged(auth, user => {
+  pushButton.hidden = !user;
+
+  pushButton.textContent =
+    "🔔 Értesítések engedélyezése";
+
+  pushButton.style.background = "#e98232";
+
+  if (
+    user &&
+    localStorage.getItem("ehesPushUser") === user.uid &&
+    "Notification" in window &&
+    Notification.permission === "granted"
+  ) {
+    enablePush();
+  }
+});
+
+// Kijelentkezéskor a készülék leválasztása
+$("logoutButton").onclick = async () => {
+  const user = auth.currentUser;
+
+  try {
+    if (
+      user &&
+      localStorage.getItem("ehesPushUser") === user.uid
+    ) {
+      await deleteDoc(
+        doc(db, "users", user.uid, "devices", getDeviceId())
+      );
+
+      localStorage.removeItem("ehesPushUser");
+    }
+
+    await signOut(auth);
+
+  } catch (error) {
+    console.error(error);
+    alert("Nem sikerült kijelentkezni. Próbáld újra!");
+  }
+};
