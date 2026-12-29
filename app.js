@@ -758,7 +758,7 @@ function setupGame(){
   const toast=document.createElement("aside");toast.id="levelToast";toast.hidden=true;toast.setAttribute("role","status");
   const trigger=button("","",()=>{view=me;page="Skillek";draw();sheet.showModal()});
   trigger.id="levelButton";trigger.hidden=true;trigger.setAttribute("aria-label","Játékosprofil");
-  document.querySelector("main header").append(trigger);
+
   const css=document.createElement("style");
   css.textContent=`
 main header:has(#levelButton:not([hidden])){display:flex;align-items:center;gap:8px}main header:has(#levelButton:not([hidden]))>div{min-width:0}main header:has(#levelButton:not([hidden])) h1{font-size:clamp(20px,5.5vw,29px)}
@@ -834,7 +834,15 @@ main header:has(#levelButton:not([hidden])){display:flex;align-items:center;gap:
   };
   function draw(){
     const p=rows.find(x=>x.id===view);
-    if(!p)return;
+    if(!p){
+      sheet.replaceChildren();
+      const h=el(sheet,"phead","SAJÁT PROFIL");
+      h.append(button("✕","",()=>sheet.close()));
+      const box=el(sheet,"pbody");el(box,"big",displayName(me));
+      el(box,"dim","A pontok és a jelvények betöltésére várunk.");
+      box.append(button("Fiókbeállítások","",()=>{sheet.close();hub.account()}));
+      return
+    }
     const pos=sheet.scrollTop;
     sheet.replaceChildren();
     const h=el(sheet,"phead","CSALÁDI PROFIL");
@@ -963,7 +971,7 @@ main header:has(#levelButton:not([hidden])){display:flex;align-items:center;gap:
   function update(){
     if(!me||data===null||stays===null)return;
     lastDay=dayOf(Date.now());
-    rows=score(data,stays,lastDay);trigger.hidden=!rows.some(x=>x.id===me);hub.feed(data,stays,rows);
+    rows=score(data,stays,lastDay);trigger.hidden=!me;hub.feed(data,stays,rows);
     const p=rows.find(x=>x.id===me);if(!p)return;
     trigger.hidden=false;trigger.replaceChildren();avatar(trigger,p,54);el(trigger,"","LVL "+p.level,"strong");
     $("welcome").textContent="Szia, "+displayName(me)+"! · "+title(p);
@@ -977,9 +985,11 @@ main header:has(#levelButton:not([hidden])){display:flex;align-items:center;gap:
   document.addEventListener("visibilitychange",()=>{if(!document.hidden&&lastDay!==dayOf(Date.now()))update()});
   setInterval(()=>{if(me&&lastDay!==dayOf(Date.now()))update()},60000);
   return {
-    refresh:update,session(user){
+    trigger,refresh:update,session(user){
       off?.();off=null;data=null;stays=null;accounts={};seen=0;rows=[];me=user?.uid;view=me;trigger.hidden=true;toast.hidden=true;
       if(sheet.open)sheet.close();
+      trigger.replaceChildren();
+      if(me){trigger.hidden=false;el(trigger,"waiting51",displayName(me).slice(0,1),"span")}
       if(me)off=onSnapshot(collection(db,"gameProfiles"),snap=>{
         accounts=Object.fromEntries(snap.docs.map(d=>[d.id,d.data()]));update()
       },()=>console.warn("Profilbeállítások nem elérhetők."));
@@ -1006,7 +1016,7 @@ function setupHub(){
   const ref=collection(db,"familyHub"),address=id=>doc(ref,id);
   const root=document.createElement("div");root.id="familyCenter";
   $("appView").prepend(root);
-  root.setAttribute("data-version","5.0");
+  root.setAttribute("data-version","5.1");
   const nav=$("dadTab").parentElement;
   let me,off,page="Kezdőlap",rows=[],ordersData=[],stays=[],scope="home",year=new Date().getFullYear(),busy=false;
   const name=id=>defaults[id]||"Bárki";
@@ -1103,7 +1113,7 @@ function setupHub(){
   html[data-look=light]{--bg:#f4f6f5;--paper:#fff;--line:#dce5e1;--ink:#183832;--hero:#184c42;--accent:#146250;--soft:#deeee7}
   html[data-look] body,html[data-look] main,html[data-look] #appView{background:var(--bg)!important;color:var(--ink)!important;box-shadow:none!important}
   html[data-look] #appView{padding:0!important}
-  html[data-look] main header:has(#levelButton:not([hidden])){display:none!important}
+  html[data-look] main>header{display:none!important}
   #familyCenter{color:var(--ink);font:16px/1.45 system-ui}
   #familyCenter .rail5{padding:10px 0;gap:12px}
   #familyCenter .rail5 button,#drawer5 .top5 button{min-height:52px;font-size:17px;border-radius:16px;padding:10px 17px}
@@ -1135,9 +1145,9 @@ function setupHub(){
 `;
   style.textContent+=`html[data-look=light]{--bg:#f3f6fa;--ink:#172846;--accent:#265bc1;--hero:#163666;--line:#dfe6f2;--soft:#e5edfe}
 html[data-look] #appView{padding:0 0 calc(96px + env(safe-area-inset-bottom))!important}
-#appView .dock50{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:fixed;inset:auto 0 0;margin:auto;max-width:640px;z-index:25;box-sizing:border-box;background:var(--paper);border:1px solid var(--line);border-bottom:0;border-radius:22px 22px 0 0;padding:7px 4px calc(7px + env(safe-area-inset-bottom));box-shadow:0 -6px 24px #112c5410}
-#appView .dock50 button{min-width:0;width:100%;margin:0;display:grid;place-items:center;gap:4px;padding:8px 0;color:var(--ink);background:transparent;box-shadow:none;border:0;border-radius:16px;font:600 clamp(9px,2.7vw,12px)/1.3 system-ui;position:relative}
-#appView .dock50 button[aria-current=page]{background:var(--soft);font-weight:800}
+body>#familyDock51{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:fixed;inset:auto 0 0;margin:auto;max-width:640px;z-index:25;box-sizing:border-box;background:var(--paper);border:1px solid var(--line);border-bottom:0;border-radius:22px 22px 0 0;padding:7px 4px calc(7px + env(safe-area-inset-bottom));box-shadow:0 -6px 24px #112c5410}
+body>#familyDock51 button{min-width:0;width:100%;margin:0;display:grid;place-items:center;gap:4px;padding:8px 0;color:var(--ink);background:transparent;box-shadow:none;border:0;border-radius:16px;font:600 clamp(9px,2.7vw,12px)/1.3 system-ui;position:relative}
+body>#familyDock51 button[aria-current=page]{background:var(--soft);font-weight:800}
 .dock50 b{position:absolute;top:2px;right:9%;font:700 11px system-ui;background:#ba2046;color:white;border:2px solid var(--paper);border-radius:16px;padding:2px 5px}
 #familyCenter img{display:block;width:100%;max-height:58vh;object-fit:contain;border-radius:16px;margin:12px auto}
 #familyCenter .panel4>.face5{font-size:60px;float:right}
@@ -1163,6 +1173,21 @@ html[data-look] #appView #familyCenter .tiles4 button{min-height:130px;border-ra
 #familyCenter .hero4 .bar4 button{min-width:104px}
 #familyCenter .bar4 button{overflow-wrap:anywhere}
 `;
+  style.textContent+=`
+body>#familyDock51[hidden],body>#familyDock51 [hidden]{display:none!important}
+body>#familyDock51:not([hidden]){position:fixed!important;display:grid!important;left:0!important;right:0!important;top:auto!important;bottom:0!important;width:100%!important;max-width:640px;margin:0 auto!important;z-index:10000!important;visibility:visible!important;opacity:1!important;transform:none!important;pointer-events:auto!important;padding-bottom:calc(9px + env(safe-area-inset-bottom,0px));isolation:isolate}
+body>#familyDock51 button{height:auto;min-height:56px;box-sizing:border-box;cursor:pointer;touch-action:manipulation;white-space:normal;line-height:1.25}
+body>#familyDock51 button>span{display:block;font:inherit;color:inherit;margin:0;letter-spacing:-.2px}
+body>#familyDock51 svg{display:block;width:24px;height:24px}
+html[data-look]{scroll-padding-bottom:calc(100px + env(safe-area-inset-bottom,0px))}
+html[data-look] #appView #familyCenter .rail5{gap:7px;display:flex;align-items:center;justify-content:space-between}
+html[data-look] #appView #familyCenter .rail5 button{padding:9px 12px;font-size:16px;flex-shrink:0}
+html[data-look] #appView #familyCenter .rail5 #levelButton:not([hidden]){display:grid!important;place-items:center;gap:0;flex:0 0 58px;padding:0!important;width:58px;min-height:58px;height:auto;margin:0;background:transparent!important;box-shadow:none;border:0!important}
+html[data-look] #appView #familyCenter #levelButton strong{display:block!important;background:#202333;color:#ffe4a3;font-size:10px;line-height:1.3;white-space:nowrap;margin-top:-9px;position:relative}
+#levelButton .waiting51{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:var(--hero);color:white;font:bold 20px system-ui}
+@media(max-width:500px){#familyCenter .rail5>strong{display:none}}
+@media(max-width:365px){html[data-look] #appView #familyCenter .rail5 button:nth-of-type(2){font-size:0;gap:0;min-width:48px;justify-content:center;padding:6px}}
+`;
   let look="light";
   const rail=put(root,"","div","rail5");root.prepend(rail);
   const drawer=put(document.body,"","dialog");drawer.id="drawer5";drawer.setAttribute("aria-label","Oldalsó menü");
@@ -1175,8 +1200,9 @@ html[data-look] #appView #familyCenter .tiles4 button{min-height:130px;border-ra
     if(theme){choices[look].scrollIntoView({block:"center"});choices[look].focus({preventScroll:true})}
   }
   act(rail,"☰  Menü",()=>reveal(false)).setAttribute("aria-haspopup","dialog");
-  put(rail,"Család · 5.0","strong");
+  put(rail,"Család · 5.1","strong");
   const picker=act(rail,"",()=>reveal(true));picker.setAttribute("aria-label","Téma kiválasztása");
+  rail.append(game.trigger);
   const lookTitle=put(drawer,"Megjelenés","h3");
   const looks=put(drawer,"","div","looks5"),choices={},links5=[];
   function applyLook(k){
@@ -1206,7 +1232,7 @@ html[data-look] #appView #familyCenter .tiles4 button{min-height:130px;border-ra
       links5.push([b,dest])
     }
   }
-  drawer.append(lookTitle,looks);put(drawer,"Családi központ · 5.0","small");
+  drawer.append(lookTitle,looks);put(drawer,"Családi központ · 5.1","small");
   let meal="order",depth=0,sessionKey,swipe;
   const homePage="Kezdőlap";
   function markRoute(push){
@@ -1611,7 +1637,7 @@ html[data-look] #appView #familyCenter .tiles4 button{min-height:130px;border-ra
       a.className="event50";put(a,(seen5.has(e.key)?"":"● ")+stamp(e.t),"small");put(a,e.label,"div")
     }
   }
-  const dock=put($("appView"),"","div","dock50");dock.setAttribute("role","navigation");dock.setAttribute("aria-label","Gyorsmenü");
+  const dock=put(document.body,"","div","dock50");dock.id="familyDock51";dock.hidden=true;dock.setAttribute("role","navigation");dock.setAttribute("aria-label","Gyorsmenü");
   const shortcuts=[];
   for(const [to,label,path] of [
     ["Kezdőlap","Kezdőlap","M3 10L12 3L21 10V21H15V14H9V21H3Z"],
@@ -1727,8 +1753,10 @@ html[data-look] #appView #familyCenter .tiles4 button{min-height:130px;border-ra
   document.addEventListener("visibilitychange",checkDay);setInterval(checkDay,60000);
   for(const id of ["order","dad"])$(id+"Tab").onclick=()=>go("Étkezés",id);
   return {
+    account(){go("Fiók")},
     feed(a,v,p){ordersData=a;stays=v;rows=p;draw()},
     session(user){
+      dock.hidden=!user;
       off?.();off=null;records=[];rows=[];ordersData=[];stays=[];page="Kezdőlap";weekShift=0;me=user?.uid;msg.textContent="";body.replaceChildren();if(dlg.open)dlg.close();
       if(drawer.open)drawer.close();
       stopStream?.();stopStream=null;stream=[];onlyNew=false;animal="dog";online5=true;seen5=new Set();
