@@ -668,13 +668,16 @@ const skills=[
  ["🍳","Főzés",50,"#ff995f",[0,5,15,30,50,100],["Tojástörő","Konyhai tanonc","Szakács","Séf","Mesterszakács","Gordon Ramsay"]],
  ["🛏️","Ottalvás",30,"#baabff",[0,2,5,10,20,35,50],["Átutazó","Alkalmi vendég","Kanapélakó","Törzsvendég","Albérlőtárs","A Gát utca örököse","Tulajdoni lapon szerepel"]],
  ["🍔","Étvágy",10,"#6ee4b4"],["🏠","Vendéglátás",40,"#79bdff"],
- ["⚡","Gyorsaság",20,"#ffda79"],["🚄","Utazás",25,"#f1a4cf"],["👨‍👩‍👦","Családi séf",30,"#ff907c"]
+ ["⚡","Gyorsaság",20,"#ffda79"],["🚄","Utazás",25,"#f1a4cf"],["👨‍👩‍👦","Családi séf",30,"#ff907c"],["🛒","Bevásárlás",15,"#5bd5bc"],["🧹","Segítség",40,"#eab3f3"]
 ];
 const scale=[0,3,8,15,30,60,100];
 function grade(i,n){const marks=skills[i][4]||scale;return marks.filter(x=>n>=x).length}
 const rarity=["Common","Rare","Epic","Legendary","Mythic"];
 const rarityColor=["#bfc9df","#81c8ff","#c2a6ff","#ffcb6e","#ff9bb5"];
 const badges=[
+ ["❄️","Téli segítő","Segíts decemberben.",1,x=>x.winter],
+ ["🎂","Szülinapi hős","Segíts a szülinapodon.",2,x=>x.bday],
+ ["💎","Presztízs","Érd el az 50. szintet.",4,x=>x.level>=50],
  ["🍳","Első vér","Készíts el egy rendelést.",0,x=>x.count[0]>=1],
  ["🐷","Fenék nélküli bendő","Legyen 50 teljesített rendelésed.",2,x=>x.count[2]>=50],
  ["🌙","Éjjeli bagoly","Rendelj éjfél és reggel 5 között.",1,x=>x.owl,true],
@@ -732,6 +735,7 @@ function score(ordersData,visitData,day=dayOf(Date.now())){
       for(let d=v.start;d<v.end;d++)p.nights.add(d);
     }
   }
+  hubScore(rows,add,row,day);
   for(const p of rows){
     for(const d of p.nights)add(p,1,d+1);
     p.longStay=longest(p.nights);p.streak=longest(p.days);
@@ -739,6 +743,8 @@ function score(ordersData,visitData,day=dayOf(Date.now())){
     p.unlocked=badges.filter(b=>b[4](p));
     p.titles=["Családtag",...p.unlocked.map(b=>b[1]),...skills.slice(0,2).flatMap((s,i)=>s[5].slice(0,grade(i,p.count[i])))];
     if(p===rows[3])p.titles.push("A Gát utca házigazdája");
+    if(p.level>=50)p.titles.push("💎 Családi legenda");
+    const custom=owns(p.id,"title")?.detail;if(custom)p.titles.push(custom);
   }
   return rows;
 }
@@ -795,6 +801,7 @@ main header:has(#levelButton:not([hidden])){display:flex;align-items:center;gap:
   function avatar(parent,p,size){
     const i=family.indexOf(p.id),pic=el(parent,"evPic");
     pic.style.cssText="width:"+size+"px;height:"+size+"px;--fill:"+(p.xp%1000)/10+"%";
+    if(p.level>=50||owns(p.id,"gold"))pic.style.boxShadow=p.level>=50?"0 0 0 4px #73d5ff,0 0 0 6px gold":"0 0 0 4px #f7bd33";
     const inside=el(pic,"","","span"),choice=accounts[p.id]?.portrait||"default";
     const asset=portraits[i];
     if(choice==="default"&&asset){
@@ -836,7 +843,7 @@ main header:has(#levelButton:not([hidden])){display:flex;align-items:center;gap:
     avatar(r,p,72);
     const txt=el(r,"grow");
     el(txt,"big",displayName(view)+" · LVL "+p.level);
-    el(txt,"gold",title(p));el(txt,"dim",p.xp+" XP összesen");
+    el(txt,"gold",title(p)+" · "+(findHub("pet_"+p.id)?.name||"🐣"));el(txt,"dim",p.xp+" XP összesen");
     bar(body,p.xp%1000,1000,"#ffca65");
     el(body,"dim",(1000-p.xp%1000)+" XP a következő szintig");
     if(me!==view)body.append(button("← Saját profil","",()=>{view=me;draw()}));
@@ -852,7 +859,7 @@ main header:has(#levelButton:not([hidden])){display:flex;align-items:center;gap:
         el(card,"dim",(s[5]?.[g-1]||rarity[Math.min(4,g-1)])+" · "+n+(next?" / "+next:" · maximum")+" · "+n*s[2]+" XP");
         bar(card,n-marks[g-1],next?next-marks[g-1]:1,s[3]);
         if(!next)card.lastChild.firstChild.style.width="100%";
-        el(card,"dim",["Elkészített rendelés","Lezárult látogatás éjszakája","Elkészült saját rendelés","Lezárult foglalás Balázsnál","Elkészítés 15 percen belül","Lezárult látogatás","Készre jelölés több címzettel"][i]+" · +"+s[2]+" XP");
+        el(card,"dim",["Elkészített rendelés","Lezárult látogatás éjszakája","Elkészült saját rendelés","Lezárult foglalás Balázsnál","Elkészítés 15 percen belül","Lezárult látogatás","Készre jelölés több címzettel","Megvett tétel","Kész feladat"][i]+" · +"+s[2]+" XP");
         if(s[5]){
           const detail=el(card,"dim","","details");
           el(detail,"gold","Rangok megtekintése","summary");
@@ -956,7 +963,7 @@ main header:has(#levelButton:not([hidden])){display:flex;align-items:center;gap:
   function update(){
     if(!me||data===null||stays===null)return;
     lastDay=dayOf(Date.now());
-    rows=score(data,stays,lastDay);
+    rows=score(data,stays,lastDay);hub.feed(data,stays,rows);
     const p=rows.find(x=>x.id===me);if(!p)return;
     trigger.hidden=false;trigger.replaceChildren();avatar(trigger,p,54);el(trigger,"","LVL "+p.level,"strong");
     $("welcome").textContent="Szia, "+displayName(me)+"! · "+title(p);
@@ -970,7 +977,7 @@ main header:has(#levelButton:not([hidden])){display:flex;align-items:center;gap:
   document.addEventListener("visibilitychange",()=>{if(!document.hidden&&lastDay!==dayOf(Date.now()))update()});
   setInterval(()=>{if(me&&lastDay!==dayOf(Date.now()))update()},60000);
   return {
-    session(user){
+    refresh:update,session(user){
       off?.();off=null;data=null;stays=null;accounts={};seen=0;rows=[];me=user?.uid;view=me;trigger.hidden=true;toast.hidden=true;
       if(sheet.open)sheet.close();
       if(me)off=onSnapshot(collection(db,"gameProfiles"),snap=>{
@@ -982,8 +989,371 @@ main header:has(#levelButton:not([hidden])){display:flex;align-items:center;gap:
   };
 }
 
+const prizes={pizza:["🍕 Ingyen pizza",500],bed:["🥞 Reggeli az ágyban",800],free:["🫧 Mosogatásmentesség",350],gold:["👑 Arany profilkeret",1500],cake:["🍰 Extra desszert",250],title:["✨ Egyedi profilcím",1000]};
+let records=[];
+const findHub=id=>records.find(x=>x.id===id);
+const owns=(id,k)=>records.find(x=>x.t==="reward"&&x.by===id&&x.name===k);
+const utcDay=()=>Math.floor(Date.now()/dayMs);
+function hubScore(rows,add,row,day){
+  for(const x of records)if(x.done&&msOf(x.updated)&&["task","gat","home"].includes(x.t)){
+    const d=dayOf(msOf(x.updated)),p=row(x.actor);if(!p)continue;
+    add(p,x.t==="task"?8:7,d);
+    if(dayText(d).slice(5,7)==="12")p.winter=true;
+    if(dayText(d).slice(5)===findHub("birthday_"+p.id)?.date)p.bday=true;
+  }
+}
+function setupHub(){
+  const ref=collection(db,"familyHub"),address=id=>doc(ref,id);
+  const root=document.createElement("div");root.id="familyCenter";
+  $("appView").prepend(root);
+  const nav=$("dadTab").parentElement;
+  let me,off,page="Kezdőlap",rows=[],ordersData=[],stays=[],scope="home",year=new Date().getFullYear(),busy=false;
+  const name=id=>defaults[id]||"Bárki";
+  const all=t=>records.filter(r=>r.t===t);
+  const open=t=>all(t).filter(x=>!x.done);
+  const today=()=>dayText(dayOf(Date.now()));
+  const wallet=()=>findHub("wallet_"+me)||{balance:0,day:-1,streak:0};
+  const style=document.createElement("style");
+  style.textContent=`
+#appView.hubPage>:is(nav,#orderView,#dadView,#gatView,#logoutButton,#welcome){display:none!important}
+#appView [hidden]{display:none!important}
+#familyCenter,#hubForm{font:15px/1.45 system-ui;color:#382d26;overflow-wrap:anywhere;text-align:left}
+#familyCenter *,#hubForm *{box-sizing:border-box}
+#familyCenter button,#hubForm button{font:650 15px/1.3 system-ui;cursor:pointer;background:#fff;border:1px solid #e8dfd4;border-radius:15px;color:#47342a;width:auto;padding:12px;margin:0;min-height:44px}
+#familyCenter .bar4,#hubForm .bar4{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:9px 0}
+#familyCenter .panel4{padding:15px;background:#fff;border:1px solid #ecdfcf;border-radius:20px;margin:10px 0;white-space:pre-line}
+#familyCenter .hero4{background:#293e39;color:#fff4da;padding:19px;border-radius:22px;margin:12px 0}
+#familyCenter .track4{height:8px;margin:9px 0;border-radius:10px;background:#ffffff30;overflow:hidden}
+#familyCenter .track4 div{height:100%;background:#ffcb78}
+#familyCenter .tiles4{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
+#familyCenter .tiles4 button{text-align:left;min-height:114px;padding:14px;border:0;border-radius:20px}
+#familyCenter small{display:block;font:500 13px/1.5 system-ui;opacity:.85}
+#familyCenter strong{display:block;font-size:17px}
+#familyCenter .emoji4{font-size:26px;margin-bottom:8px}
+#familyCenter .main4,#hubForm .main4{background:#a83e18;color:white;border:0}
+#familyCenter button:disabled{opacity:.55}
+#familyCenter .warn4,#hubForm .warn4{color:#a53610;font-weight:600}
+#hubForm{box-sizing:border-box;border:0;padding:20px;border-radius:22px;width:min(92vw,440px);max-height:88dvh;background:#fff9f1;margin:auto}
+#hubForm::backdrop{background:#211b16a6}
+#hubForm :is(input,textarea,select){width:100%;min-width:0;padding:12px;font:16px system-ui;border:1px solid #dacbb8;border-radius:12px;background:white;color:#35291d;margin:5px 0 12px}
+#hubForm input[type=checkbox]{width:22px;height:22px;vertical-align:middle;margin:7px}
+#hubForm label{display:block;font-weight:600}
+`;
+  document.head.append(style);
+  function put(parent,text="",tag="div",cls=""){
+    const e=document.createElement(tag);e.className=cls;e.textContent=text;parent.append(e);return e;
+  }
+  const msg=put(root,"","div","warn4");msg.style.cssText="position:sticky;top:0;background:#fff8ee;z-index:5";msg.setAttribute("role","status");
+  const body=put(root),dlg=put(document.body,"","dialog");dlg.id="hubForm";
+  const bar=p=>put(p,"","div","bar4");
+  function act(p,s,fn,on=false){const b=button(s,on?"main4":"",fn);p.append(b);return b}
+  function panel(title,subtitle=""){
+    const p=put(body,"","div","panel4");put(p,title,"strong");if(subtitle)put(p,subtitle,"small");return p;
+  }
+  const go=t=>{if(t==="Gát utca")oldGat();if(t==="Étkezés"||t==="Fiók")tab("order");page=t;msg.textContent="";draw();root.scrollIntoView({block:"start"})};
+  const err=e=>e.code?"Sikertelen mentés · "+e.code:e.message||"Nem sikerült menteni.";
+  async function run(fn,ok="Mentve ✓"){
+    if(busy)return;busy=true;msg.textContent="Mentés…";
+    try{const result=await fn();msg.textContent=typeof result==="string"?result:ok}
+    catch(e){msg.textContent=err(e)}finally{busy=false;draw()}
+  }
+  function form(title,fields,save,label="Mentés"){
+    dlg.replaceChildren();const f=put(dlg,"","form");put(f,title,"h3");
+    const inputs={};
+    for(const [key,caption,type="text",value="",max=80] of fields){
+      const l=put(f,caption,"label");
+      if(type==="people"){
+        inputs[key]=family.filter(x=>x!==me).map(id=>{
+          const row=put(f,"","label"),e=put(row,"","input");e.type="checkbox";e.value=id;e.checked=true;put(row,name(id),"span");return e
+        });continue
+      }
+      const e=put(l,"",Array.isArray(type)?"select":type==="long"?"textarea":"input");
+      inputs[key]=e;
+      if(Array.isArray(type))type.forEach(([k,v])=>e.add(new Option(v,k)));
+      else if(type==="long")e.rows=5;else e.type=type;
+      e.value=value;e.required=key!=="who";e.maxLength=max;
+      if(type==="number"){e.min=key==="eta"?0:1;e.max=max;e.step=1}
+    }
+    const error=put(f,"","div","warn4"),r=bar(f);act(r,"Mégse",()=>dlg.close());
+    const submit=act(r,label,()=>{},true);submit.type="submit";
+    const user=me;
+    f.onsubmit=async ev=>{
+      ev.preventDefault();if(busy||me!==user)return;
+      const data={};
+      for(const [k,e] of Object.entries(inputs)){
+        data[k]=Array.isArray(e)?e.filter(i=>i.checked).map(i=>i.value):e.value.trim();
+        if(!data[k].length&&k!=="who"){error.textContent="Tölts ki minden mezőt és válassz címzettet.";return}
+      }
+      busy=true;submit.disabled=true;
+      try{const result=await save(data);if(me===user){dlg.close();msg.textContent=typeof result==="string"?result:"Mentve ✓"}}
+      catch(e){error.textContent=err(e)}finally{busy=false;submit.disabled=false;draw()}
+    };
+    dlg.showModal()
+  }
+  function item(t,data={}){
+    return {t,name:"",detail:"",date:"",who:"",n:0,votes:{},done:false,by:me,actor:me,at:serverTimestamp(),updated:serverTimestamp(),...data}
+  }
+  const fixed=(id,t,data)=>setDoc(address(id),item(t,data));
+  const add=(t,data)=>addDoc(ref,item(t,data));
+  async function modify(x,change){
+    const target=address(x.id),actor=me;
+    await runTransaction(db,async tx=>{
+      const a=(await tx.get(target)).data();
+      if(!a||a.done)throw Error("Ez a tétel már lezárult vagy törölték.");
+      tx.update(target,{...change(a),actor,updated:serverTimestamp()})
+    })
+  }
+  function remove(p,x){if(x.by===me)act(p,"Törlés",()=>{if(confirm("Biztosan törlöd?"))run(()=>deleteDoc(address(x.id)),"Törölve.")})}
+  async function push(data){
+    try{
+      const token=await auth.currentUser.getIdToken();
+      const r=await fetch(endpoint,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(data)});
+      const x=await r.json();
+      return x.quiet?"Balázs most nem kér jelzést.":x.duplicate?"Már elküldted.":!r.ok?"Értesítési hiba · "+(x.error||r.status):!x.sent?"Nincs elérhető készülék.":"Elküldve "+x.sent+" készülékre."+(x.failed||x.missing?" Néhány címzett kimaradt.":"")
+    }catch{return "Az értesítés nem sikerült."}
+  }
+  function quick(p,code,title){
+    const road=code==="road",gat=road||code==="here";
+    act(p,title,()=>form(title,road?[["eta","Hány perc múlva érkezel?","number","30",720]]:gat?[]:[["ids","Kinek küldöd?","people"]],
+      d=>push({status:"signal",code,minutes:Number(d.eta||0),recipients:d.ids||[family[3]]}),gat?"Küldés Balázsnak":"Küldés"))
+  }
+  async function chest(){
+    const target=address("wallet_"+me),day=utcDay(),base=50+Math.floor(Math.random()*101);
+    return runTransaction(db,async tx=>{
+      const a=(await tx.get(target)).data()||{day:-1,balance:0,streak:0};
+      if(a.day>=day)throw Error("Ma már kinyitottad a ládát.");
+      const streak=a.day===day-1?a.streak+1:1,amount=base+(streak%7===0?150:0);
+      tx.set(target,{t:"wallet",day,streak,balance:a.balance+amount,last:"",updated:serverTimestamp()});
+      return "🎁 +"+amount+" Kajacoin · "+streak+" nap zsinórban!"
+    })
+  }
+  async function buy(k,detail=""){
+    const target=address("wallet_"+me),ticket=doc(ref),n=prizes[k][1],cosmetic=["gold","title"].includes(k);
+    if(cosmetic&&owns(me,k))throw Error("Már a tiéd.");
+    const receipt=item("reward",{name:k,n,detail});
+    await runTransaction(db,async tx=>{
+      const w=(await tx.get(target)).data();
+      if(!w||w.balance<n)throw Error("Kevés a Kajacoinod.");
+      tx.update(target,{balance:w.balance-n,last:ticket.id,updated:serverTimestamp()});tx.set(ticket,receipt)
+    });
+    return cosmetic?"Feloldva! A profilodon láthatod.":"Beváltva. "+await push({status:"reward",orderId:ticket.id})
+  }
+  function shop(){
+    const w=wallet(),p=panel("🪙 "+w.balance+" Kajacoin","Csak játékpénz · napi 50–150 érme, minden 7. egymást követő napon +150. Új nap éjfélkor UTC szerint.");
+    act(bar(p),w.day===utcDay()?"Kinyitva · "+w.streak+" nap":"🎁 Napi láda",()=>run(chest),true).disabled=w.day>=utcDay();
+    for(const x of open("reward").filter(x=>!["gold","title"].includes(x.name))){
+      const c=panel(prizes[x.name]?.[0],name(x.by)+" várja a jutalmát");
+      if(x.by!==me)act(bar(c),"Teljesítettem",()=>run(async()=>{await modify(x,()=>({done:true}));return "Teljesítve. "+await push({status:"reward",orderId:x.id})}))
+    }
+    for(const [k,[label,n]] of Object.entries(prizes)){
+      const taken=["gold","title"].includes(k)&&owns(me,k);
+      const c=panel(label,n+" Kajacoin");
+      act(bar(c),taken?"Már a tiéd":w.balance<n?"Még "+(n-w.balance)+" érme kell":"Beváltom",()=>{
+        if(k==="title")form(label,[["title","Új cím","text","",32]],d=>buy(k,d.title),"Beváltom · "+n);
+        else if(confirm(label+" · "+n+" érméért?"))run(()=>buy(k))
+      }).disabled=!!taken||w.balance<n
+    }
+    all("reward").filter(x=>x.done).slice(0,5).forEach(x=>panel("✓ "+prizes[x.name][0],name(x.actor)+" teljesítette · "+name(x.by)))
+  }
+  const people=family.map(id=>[id,name(id)]);
+  function list(task=false){
+    const t=task?"task":scope;
+    const r=bar(body);
+    if(!task){
+      for(const [k,s] of [["home","Otthon"],["gat","Gát utca"]])act(r,s,()=>{scope=k;draw()},scope===k);
+      quick(bar(body),"shop","🛒 Elindultam a boltba, kell valami?")
+    }
+    const fields=task?[["name","Feladat"],["date","Határidő","date",today()],["who","Felelős",[["","Bárki vállalhatja"],...people]]]:[["name","Mi fogyott el?"],["detail","Mennyiség","text","1 db",50]];
+    act(bar(body),task?"＋ Feladat":"＋ Tétel",()=>form(task?"Új családi feladat":"Bevásárlólista",fields,d=>add(t,d)),true);
+    if(!open(t).length)panel(task?"Nincs nyitott feladat.":"A lista üres.");
+    for(const x of open(t).sort((a,b)=>a.date.localeCompare(b.date))){
+      const p=panel(x.name+(task?"":" · "+x.detail),name(x.by)+(task?" adta fel · "+x.date+" · "+name(x.who):" kéri"));
+      if(task&&x.date<today())put(p,"Lejárt a határidő","small","warn4");
+      const b=bar(p);
+      if(task&&(!x.who||x.who===me))act(b,x.who?"Átadom":"Vállalom",()=>run(()=>modify(x,a=>{
+        if(a.who!==x.who)throw Error("Időközben változott a felelős.");
+        return {who:a.who?"":me}
+      })));
+      if(!task||x.who===me)act(b,task?"Kész · +40 XP":"Megvettem · +15 XP",()=>run(()=>modify(x,()=>({done:true}))),true);
+      remove(b,x)
+    }
+    const past=all(t).filter(x=>x.done).slice(0,8);
+    if(past.length){put(body,"Legutóbb teljesítve","h3");for(const x of past)panel("✓ "+x.name,name(x.actor)+" · "+dayText(dayOf(msOf(x.updated))))}
+  }
+  function plans(t){
+    const menu=t==="menu",ride=t==="ride",movie=t==="movie",poll=menu||movie;
+    const fields=[["name",menu?"Étel":ride?"Útvonal":movie?"Film":"Esemény",ride?[["Budapest → Sárospatak","Budapest → Sárospatak"],["Sárospatak → Budapest","Sárospatak → Budapest"]]: "text",ride?"Budapest → Sárospatak":""],
+      ["date","Nap","date",dayText(dayOf(Date.now())+1)]];
+    if(!menu)fields.push(["detail","Kezdés","time","18:00"]);
+    const title={menu:"Ételjavaslat",ride:"Utazás",movie:"Filmötlet",harvest:"Szüreti program"}[t];
+    act(bar(body),"＋ "+title,()=>form(title,fields,d=>add(t,d)),true);
+    const entries=open(t).sort((a,b)=>(a.date+a.detail).localeCompare(b.date+b.detail));
+    if(menu){
+      const monday=dayOf(Date.now())-(dayOf(Date.now())+3)%7+weekShift*7;
+      const r=bar(body);act(r,"‹ Előző",()=>{weekShift--;draw()});act(r,"Ma",()=>{weekShift=0;draw()});act(r,"Következő ›",()=>{weekShift++;draw()});
+      for(let i=0;i<7;i++){
+        const d=dayText(monday+i);put(body,["Hétfő","Kedd","Szerda","Csütörtök","Péntek","Szombat","Vasárnap"][i]+" · "+d,"h3");
+        const items=entries.filter(x=>x.date===d);
+        if(!items.length)act(bar(body),"＋ Javaslat",()=>form(title,[fields[0]],v=>add(t,{...v,date:d})));
+        items.sort((a,b)=>votes(b).length-votes(a).length).forEach(card)
+      }
+    }else{
+      if(!entries.length)panel("Még nincs bejegyzés.");
+      entries.forEach(card)
+    }
+    function votes(x){return family.filter(id=>x.votes[id])}
+    function card(x){
+      const p=panel(x.name,x.date+" "+x.detail+" · "+name(x.by));
+      put(p,(poll?"Szavazatok":"Jelentkezők")+" ("+votes(x).length+") "+votes(x).map(name).join(", "));
+      const b=bar(p);
+      act(b,x.votes[me]?"Visszavonom":poll?"Szavazok":"Megyek",()=>run(()=>modify(x,a=>({votes:{...a.votes,[me]:!a.votes[me]}}))),!x.votes[me]);
+      remove(b,x)
+    }
+  }
+  let weekShift=0;
+  function book(wine){
+    const t=wine?"wine":"recipe",title=wine?"Új bor":"Új recept";
+    act(bar(body),"＋ "+title,()=>form(title,wine?[["name","Címke / bornév"],["detail","Évjárat"],["n","Palackok","number","1",9999]]:[["name","Recept neve"],["detail","Hozzávalók és elkészítés","long","",1500]],d=>add(t,wine?{...d,n:Number(d.n)}:d)),true);
+    for(const x of open(t)){
+      const p=panel(x.name+(wine?" · "+x.detail:""),name(x.by));
+      if(!wine)put(p,x.detail);else put(p,x.n+" palack");
+      const b=bar(p);
+      if(wine)for(const d of [-1,1])act(b,d>0?"＋ 1":"− 1",()=>run(()=>modify(x,a=>({n:a.n+d})))).disabled=x.n+d<0||x.n+d>9999;
+      remove(b,x)
+    }
+  }
+  function calendar(){
+    const b=bar(body);
+    for(const s of ["Szüret","Utazás","Filmest","Heti menü"])act(b,s,()=>go(s));
+    const own=findHub("birthday_"+me);
+    act(bar(body),"🎂 Születésnapom",()=>form("Évszám nélkül mentjük",[["date","Hónap és nap · az évet figyelmen kívül hagyjuk","date","2000-"+(own?.date||"01-01")]],d=>fixed("birthday_"+me,"birthday",{date:d.date.slice(5)})));
+    for(const x of all("birthday").sort((a,b)=>a.date.localeCompare(b.date))){
+      const p=panel("🎂 "+name(x.by),x.date.replace("-",". ")+".");remove(p,x)
+    }
+    put(body,"Következő programok","h3");
+    const events=records.filter(x=>["harvest","ride","movie","menu","task"].includes(x.t)&&!x.done&&x.date>=today())
+      .concat(stays.filter(x=>x.state==="approved"&&dayText(x.end)>=today()).map(x=>({date:dayText(x.start),name:"Gát utca · "+x.people.map(name).join(", "),detail:x.time})));
+    if(!events.length)panel("Nincs közelgő program.");
+    for(const e of events.sort((a,b)=>(a.date+a.detail).localeCompare(b.date+b.detail)))panel(e.name,e.date+" "+e.detail)
+  }
+  function gate(){
+    const key=findHub("key"),q=findHub("quiet"),muted=q&&q.date>=today();
+    if(muted)panel("🔴 Balázs most nem kér érkezési jelzést",q.date+" nap végéig · "+q.name);
+    const b=bar(body);
+    if(me!==family[3]){
+      quick(b,"road","🚗 Úton vagyok!");quick(b,"here","📍 Megérkeztem!")
+    }else if(muted)act(b,"Jelzések vissza",()=>run(()=>deleteDoc(address("quiet"))));
+    else act(b,"🔴 Ne zavarj",()=>form("Érkezési jelzések szüneteltetése",[["name","Üzenet","text","Tanulok"],["date","Eddig a napig","date",today()]],d=>fixed("quiet","quiet",d)));
+    act(b,"🔑 Pótkulcs · "+(key?name(key.who):"nincs megadva"),()=>form("Kinél van a pótkulcs?",[["who","Családtag",people,key?.who||me]],d=>fixed("key","key",d)));
+    act(b,"🧻 Mi fogyott el?",()=>{scope="gat";go("Bevásárlás")});
+    const sorted=rows.slice(0,3).sort((a,b)=>b.count[5]-a.count[5]);
+    const p=put(body,"","details");put(p,"📊 Lezárult látogatások","summary");
+    for(const x of sorted)put(p,(x.count[5]&&x.count[5]===sorted[0].count[5]?"🏆 ":"")+name(x.id)+" · "+x.count[5]+" látogatás · "+x.count[1]+" éj")
+  }
+  function quests(){
+    const p=rows.find(x=>x.id===me);if(!p)return;
+    const pet=findHub("pet_"+me)?.name||"🐣";
+    const c=panel((p.level>=10?"👑 ":p.level>=3?"⭐ ":"")+pet+" "+name(me)+" társa · "+(p.level<3?"Kölyök":p.level<10?"Kalandor":"Őrző"),"Veled fejlődik a 3. és 10. szinten.");
+    const display=put(c,pet);
+    display.style.cssText="text-align:center;background:#fff2da;border-radius:16px;margin-top:12px;padding:12px;font-size:"+(p.level>=10?74:p.level>=3?56:38)+"px";
+    act(bar(c),"Társ választása",()=>form("Kis kedvenc",[["name","Állat",["🐣","🐶","🐱","🐼","🦊","🐉"].map(x=>[x,x]),pet]],d=>fixed("pet_"+me,"pet",d)));
+    panel(p.level>=50?"💎 Presztízs · családi legenda":"💎 Presztízs a 50. szinten","Különleges keret és cím · "+p.level+"/50");
+    for(const i of [0,8]){
+      const box=panel("Heti verseny · "+skills[i][1],"Hétfőtől vasárnapig");
+      const rank=[...rows].sort((a,b)=>b.week[i]-a.week[i]);
+      for(const r of rank)put(box,(r.week[i]&&r.week[i]===rank[0].week[i]?"🏅 ":"")+name(r.id)+" · "+r.week[i])
+    }
+    panel("❄️ Téli segítő · "+(p.winter?"✓":"0/1"),"Decemberben intézz egy bevásárlást vagy feladatot.");
+    panel("🎂 Szülinapi hős · "+(p.bday?"✓":"0/1"),"A születésnapodon teljesíts egy feladatot vagy bevásárlást.");
+    act(bar(body),"Feladatok",()=>go("Feladatok"))
+  }
+  function wrap(){
+    const b=bar(body);act(b,"‹",()=>{year--;draw()});put(b,String(year),"strong");act(b,"›",()=>{year++;draw()}).disabled=year>=Number(today().slice(0,4));
+    const inYear=d=>Number(dayText(d).slice(0,4))===year;
+    const mine=ordersData.filter(x=>x.status==="ready"&&msOf(x.changedAt||x.createdAt)&&inYear(dayOf(msOf(x.changedAt||x.createdAt))));
+    const freq=new Map();
+    for(const x of mine.filter(x=>x.createdBy===me))freq.set(x.food,(freq.get(x.food)||0)+1);
+    const top=[...freq].sort((a,b)=>b[1]-a[1])[0];
+    panel("🍽️ "+name(me)+" éve",mine.filter(x=>x.changedBy===me).length+" elkészített rendelés · "+mine.filter(x=>x.createdBy===me).length+" saját teljesült rendelés");
+    if(top)panel("❤️ "+top[0],top[1]+" alkalommal kérted");
+    const visits=stays.filter(x=>x.state==="approved"&&x.end<dayOf(Date.now())&&(me===family[3]||x.people.includes(me)));
+    const nights=new Set();for(const x of visits)for(let d=x.start;d<x.end;d++)if(inYear(d))nights.add(d);
+    panel("🏠 Gát utca",visits.filter(x=>inYear(x.start)).length+" látogatás · "+nights.size+" éjszaka"+(me===family[3]?" vendégekkel":""));
+    panel("🤝 Segítség",records.filter(x=>x.done&&x.actor===me&&["task","home","gat"].includes(x.t)&&inYear(dayOf(msOf(x.updated)))).length+" teljesített tétel")
+  }
+  function home(){
+    const p=rows.find(x=>x.id===me),w=wallet();
+    const hero=put(body,"","div","hero4");
+    put(hero,"Szia, "+name(me)+"!","strong");
+    if(p){
+      put(hero,"LVL "+p.level+"   ·   Ma +"+p.today.reduce((a,n,i)=>a+n*skills[i][2],0)+" XP   ·   🪙 "+w.balance);
+      put(put(hero,"","div","track4")).style.width=p.xp%1000/10+"%";
+      put(hero,(1000-p.xp%1000)+" XP a következő szintig","small")
+    }
+    const r=bar(hero);act(r,"Profil",()=>$("levelButton").click()).disabled=!p;
+    act(r,w.day>=utcDay()?"🎁 Bolt":"🎁 Napi láda",()=>go("Jutalmak"));
+    const grid=put(body,"","div","tiles4");
+    const tiles=[
+      ["🍳","Étkezés",ordersData.filter(x=>["pending","accepted"].includes(x.status)).length+" aktív rendelés","#ffe4cb"],
+      ["🏠","Gát utca",stays.filter(x=>x.end>=dayOf(Date.now())&&x.state==="approved").length+" foglalás","#e6e2fc"],
+      ["🛒","Bevásárlás",open("home").length+open("gat").length+" hiányzó tétel","#dcefe1"],
+      ["🗓️","Családi naptár","Programok és szülinapok","#ffebc1"],
+      ["📌","Feladatok",open("task").length+" teendő","#ffdeda"],
+      ["🏆","Küldetések","Heti versenyek","#daecf8"],
+      ["🎁","Jutalmak",w.balance+" Kajacoin","#fce9ba"],
+      ["🥗","Heti menü","Javaslat és szavazás","#e0efcf"]
+    ];
+    for(const [icon,s,hint,color] of tiles){
+      const b=act(grid,"",()=>go(s));b.style.background=color;put(b,icon,"div","emoji4");put(b,s,"strong");put(b,hint,"small")
+    }
+    const links=bar(body);
+    for(const s of ["🚙 Utazás","🎬 Filmest","📖 Receptek","🍇 Szüret","🍷 Borok","✨ Évem","🔔 Jelzések","⚙️ Fiók"])act(links,s,()=>go(s.split(" ").at(-1)));
+    put(body,"Családi események","h3");
+    const events=records.filter(x=>["home","gat","task","menu","movie","reward","ride","harvest","recipe"].includes(x.t)).map(x=>[msOf(x.updated),name(x.actor)+" · "+(x.done?"✓ ":"")+(x.t==="reward"?prizes[x.name]?.[0]:x.name)]);
+    for(const o of ordersData)events.push([msOf(o.changedAt||o.createdAt),o.food+" · "+labels[o.status]]);
+    for(const [time,s] of events.filter(x=>x[0]).sort((a,b)=>b[0]-a[0]).slice(0,5))panel(s,new Date(time).toLocaleString("hu-HU",{timeZone:"Europe/Budapest",month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}))
+  }
+  function draw(){
+    if(!me)return;
+    const legacy=["Étkezés","Gát utca","Fiók"].includes(page);
+    $("logoutButton").hidden=page!=="Fiók";
+    $("welcome").hidden=page!=="Fiók";
+    nav.hidden=page==="Fiók";
+    if(page==="Fiók")tab("none");
+    $("appView").classList.toggle("hubPage",!legacy);
+    for(const e of [pushButton,dinnerButton]){const show=e===pushButton?page==="Fiók":page==="Étkezés";e.hidden=!show;e.style.display=show?"block":"none"}
+    body.replaceChildren();
+    if(page==="Kezdőlap"){home();return}
+    const b=bar(body);act(b,"‹ Főoldal",()=>go("Kezdőlap"));put(b,page,"strong");
+    if(legacy){if(page==="Gát utca")gate();return}
+    const pages={"Bevásárlás":()=>list(),"Feladatok":()=>list(true),"Családi naptár":calendar,"Heti menü":()=>plans("menu"),"Filmest":()=>plans("movie"),"Utazás":()=>plans("ride"),"Szüret":()=>plans("harvest"),"Receptek":()=>book(false),"Borok":()=>book(true),"Küldetések":quests,"Jutalmak":shop,"Évem":wrap,"Jelzések":()=>{
+      for(const [code,label] of [["call","📞 Hívj fel!"],["go","🚙 Indulunk!"],["home","🏡 Hazaértem!"]])quick(bar(body),code,label)
+    }};
+    pages[page]?.()
+  }
+  let lastUTC=utcDay();
+  function checkDay(){if(lastUTC!==utcDay()){lastUTC=utcDay();draw()}}
+  document.addEventListener("visibilitychange",checkDay);setInterval(checkDay,60000);
+  const oldGat=$("gatTab").onclick;
+  $("gatTab").onclick=()=>{page="Gát utca";oldGat();draw()};
+  for(const id of ["order","dad"])$(id+"Tab").onclick=()=>{page="Étkezés";tab(id);draw()};
+  return {
+    feed(a,v,p){ordersData=a;stays=v;rows=p;draw()},
+    session(user){
+      off?.();off=null;records=[];rows=[];ordersData=[];stays=[];page="Kezdőlap";weekShift=0;me=user?.uid;msg.textContent="";body.replaceChildren();if(dlg.open)dlg.close();
+      if(!me)return;draw();
+      off=onSnapshot(ref,{includeMetadataChanges:true},snap=>{
+        if(snap.metadata?.hasPendingWrites||me!==user.uid)return;
+        records=snap.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>msOf(b.updated)-msOf(a.updated));
+        game.refresh();draw()
+      },()=>{msg.textContent="A közös adatok nem elérhetők. Ellenőrizd a v4 szabályokat."})
+    }
+  }
+}
+
 const game=setupGame();
 const syncGat=setupGat();
+const hub=setupHub();
 
 onAuthStateChanged(auth,user => {
   game.session(user);
@@ -1003,6 +1373,7 @@ onAuthStateChanged(auth,user => {
   dinnerButton.style.display = user ? "block" : "none";
   pushButton.hidden = !user;
   showPush(false);
+  hub.session(user);
   if (!user) return;
   stopOrders = onSnapshot(query(orders,orderBy("createdAt","desc")),{includeMetadataChanges:true},s=>{render(s);game.orders(s)},()=>{
     $("ordersList").textContent = "Nem sikerült betölteni a rendeléseket. Ellenőrizd a jogosultságokat!";
