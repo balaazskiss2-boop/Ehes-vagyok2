@@ -1043,12 +1043,101 @@ function setupHub(){
   function put(parent,text="",tag="div",cls=""){
     const e=document.createElement(tag);e.className=cls;e.textContent=text;parent.append(e);return e;
   }
-  const msg=put(root,"","div","warn4");msg.style.cssText="position:sticky;top:0;background:#fff8ee;z-index:5";msg.setAttribute("role","status");
+  const msg=put(root,"","div","warn4");msg.style.cssText="position:sticky;top:56px;background:var(--bg);z-index:5";msg.setAttribute("role","status");
   const body=put(root),dlg=put(document.body,"","dialog");dlg.id="hubForm";
   const bar=p=>put(p,"","div","bar4");
   function act(p,s,fn,on=false){const b=button(s,on?"main4":"",fn);p.append(b);return b}
   function panel(title,subtitle=""){
     const p=put(body,"","div","panel4");put(p,title,"strong");if(subtitle)put(p,subtitle,"small");return p;
+  }
+  const themes={light:"Világos",dark:"Sötét",cat:"Cicás",dog:"Kutyás"};
+  function face(kind){
+    const dog=kind==="dog";
+    const e=document.createElement("span");
+    e.className="face5";e.setAttribute("role","img");e.setAttribute("aria-label",dog?"Zsemleszínű labrador":"Cirmos cica");
+    e.innerHTML=`<svg viewBox="0 0 100 90" width="100%" aria-hidden="true">
+    ${dog?'<path fill="#cb8539" d="M25 14Q-2 17 3 62Q13 75 28 51M75 14Q102 17 97 62Q87 75 72 51"/>':'<path fill="#977caa" d="M13 44L9 3Q22 3 40 19H60Q78 3 91 3L87 44"/><path fill="#ffc5ce" d="M17 33L15 12L33 24M83 33L85 12L67 24"/>'}
+    <rect x="14" y="${dog?6:15}" width="72" height="${dog?75:66}" rx="32" fill="${dog?'#f4c679':'#d7c3e6'}"/>
+    ${dog?'':'<path stroke="#977caa" stroke-linecap="round" stroke-width="5" d="M40 19l2 7M50 18v10M60 19l-2 7"/><path stroke="#573f60" stroke-width="2" d="M25 55L3 51M25 61L4 65M75 55L97 51M75 61L96 65"/>'}
+    <g fill="#382537"><circle cx="33" cy="42" r="5"/><circle cx="67" cy="42" r="5"/></g>
+    <g fill="white"><circle cx="32" cy="40" r="1.6"/><circle cx="66" cy="40" r="1.6"/></g>
+    <ellipse cx="50" cy="63" rx="22" ry="17" fill="${dog?'#ffebc5':'#fff4fa'}"/>
+    ${dog?'<rect x="44" y="65" width="12" height="19" rx="6" fill="#ed8182"/>':''}
+    <path d="M41 54Q50 49 59 54Q58 60 50 62Q42 60 41 54" fill="#382537"/>
+    <path d="M50 60V65Q44 72 38 65M50 65Q56 72 62 65" fill="none" stroke="#382537" stroke-width="2.6" stroke-linecap="round"/></svg>`;
+    return e
+  }
+  style.textContent+=`
+  html[data-look]{--bg:#fff8ef;--paper:#fff;--ink:#392d28;--line:#eaded2;--accent:#934018;--soft:#ffe6cc;--hero:#293e39}
+  html[data-look=dark]{color-scheme:dark;--bg:#101520;--paper:#1c2332;--ink:#f2f4ff;--line:#394459;--accent:#5144aa;--soft:#303957;--hero:#35305f}
+  html[data-look=cat]{--bg:#f7effc;--paper:#fffbff;--ink:#44284f;--line:#ead5ef;--accent:#78428d;--soft:#edddf8;--hero:#593b70}
+  html[data-look=dog]{--bg:#fff1d8;--paper:#fffbf2;--ink:#4e321c;--line:#ebd5ac;--accent:#874013;--soft:#ffdfaa;--hero:#674227}
+  .face5{display:inline-block;width:1em;line-height:0;vertical-align:middle}
+  body:has(#drawer5[open]){overflow:hidden}
+  #drawer5{position:fixed;inset:0 auto 0 0;margin:0;width:min(335px,92vw);height:100dvh;max-height:none;max-width:none;box-sizing:border-box;padding: max(16px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom));border:0;border-radius:0 24px 24px 0;background:var(--bg);color:var(--ink);font:15px system-ui;text-align:left;overflow:auto;overscroll-behavior:contain}
+  #drawer5::backdrop{background:#12102288;backdrop-filter:blur(3px)}
+  #drawer5 button,#familyCenter .rail5 button{display:flex;align-items:center;text-align:left;gap:11px;width:100%;margin:1px 0;padding:10px 12px;min-height:44px;background:transparent;color:inherit;font:600 15px system-ui;border:0;border-radius:13px;cursor:pointer;box-shadow:none}
+  #drawer5 button:hover,#drawer5 button[aria-current=page]{background:var(--soft)}
+  #drawer5 .top5,#familyCenter .rail5{display:flex;align-items:center;justify-content:space-between;gap:6px}
+  #drawer5 .top5{font-size:20px;font-weight:750}
+  #drawer5 .top5 button,#familyCenter .rail5 button{width:auto;background:var(--paper);border:1px solid var(--line)}
+  #drawer5 h3{margin:18px 0 7px;font:700 12px system-ui;letter-spacing:1.4px;text-transform:uppercase;color:inherit}
+  #drawer5 .looks5{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  #drawer5 .looks5 button{background:var(--paper);padding:8px;gap:6px;font-size:14px}
+  #drawer5 .looks5 button[aria-pressed=true]{background:var(--soft);box-shadow:inset 0 0 0 2px currentColor}
+  #drawer5 .looks5 span,.rail5 .face5{font-size:28px}
+  #familyCenter .hero4 .face5{float:right;font-size:clamp(50px,16vw,78px);margin-left:6px}
+  #familyCenter .rail5{position:sticky;top:0;z-index:6;background:var(--bg);padding:5px 0}
+  html[data-look]:not([data-look=light]) :is(body,main,#appView,#familyCenter,#hubForm,#gatView){background:var(--bg)!important;color:var(--ink)!important}
+  html[data-look]:not([data-look=light]) :is(#familyCenter .panel4,#familyCenter button,#hubForm button,#gatView .panel,#gatView .hero,#appView .order,#appView .food,#appView .gatNav button,main header,#appView :is(input,textarea,select),#hubForm :is(input,textarea,select)){background:var(--paper)!important;color:var(--ink)!important;border-color:var(--line)!important}
+  html[data-look]:not([data-look=light]) #familyCenter .hero4{background:var(--hero);color:white}
+  html[data-look]:not([data-look=light]) :is(#familyCenter .tiles4 button:nth-child(4n+1),#familyCenter .tiles4 button:nth-child(4n),#gatView .hero){background:var(--soft)!important}
+  html[data-look]:not([data-look=light]) :is(#familyCenter .main4,#hubForm .main4,#appView .food.selected,#appView .gatNav button.active){background:var(--accent)!important;color:white!important}
+  html[data-look=dark] :is(#gatView,#appView,#hubForm){color-scheme:dark}
+  html[data-look=dark] :is(#appView .muted,#gatView small,#appView h1,#appView h2,#appView h3,#welcome,#orderView label){color:var(--ink)!important}
+  html[data-look=dark] :is(#familyCenter .warn4,#hubForm .warn4,#gMsg,#myStatus){color:#ffb798!important;background:var(--bg)!important}
+  html[data-look=dark] :is(#orderView,#dadView,#appView .gatNav,body>dialog:not(#levelSheet,#drawer5,#hubForm)){background:var(--paper)!important;color:var(--ink)!important}
+  `;
+  let look="light";
+  const rail=put(root,"","div","rail5");root.prepend(rail);
+  const drawer=put(document.body,"","dialog");drawer.id="drawer5";drawer.setAttribute("aria-label","Oldalsó menü");
+  const top=put(drawer,"Családi központ","div","top5");
+  act(top,"✕",()=>drawer.close()).setAttribute("aria-label","Bezárás");
+  drawer.onclick=e=>{if(e.target===drawer&&e.clientX>=drawer.getBoundingClientRect().right)drawer.close()};
+  function reveal(theme){
+    drawer.showModal();drawer.scrollTop=0;
+    if(theme)choices[look].focus({preventScroll:true})
+  }
+  act(rail,"☰  Menü",()=>reveal(false)).setAttribute("aria-haspopup","dialog");
+  const picker=act(rail,"",()=>reveal(true));picker.setAttribute("aria-label","Téma kiválasztása");
+  put(drawer,"Megjelenés","h3");
+  const looks=put(drawer,"","div","looks5"),choices={},links5=[];
+  function applyLook(k){
+    look=Object.hasOwn(themes,k)?k:"light";
+    document.documentElement.dataset.look=look;
+    for(const [id,b] of Object.entries(choices))b.setAttribute("aria-pressed",String(id===look));
+    picker.replaceChildren(...Array.from(choices[look].childNodes,n=>n.cloneNode(true)));
+  }
+  for(const [id,label] of Object.entries(themes)){
+    const b=choices[id]=act(looks,label,()=>{
+      applyLook(id);try{localStorage.setItem("familyLook:"+me,id)}catch{msg.textContent="A téma csak most marad aktív."}
+      drawer.close();draw()
+    });
+    if(id==="cat"||id==="dog")b.prepend(face(id));
+    else {const icon=put(b,id==="dark"?"🌙":"☀️","span");b.prepend(icon)}
+  }
+  for(const [group,items] of [
+    ["Család",["🏡 Kezdőlap","🗓️ Családi naptár","🏠 Gát utca","📌 Feladatok","🔔 Jelzések"]],
+    ["Konyha",["🍳 Étkezés","🛒 Bevásárlás","🥗 Heti menü","📖 Receptek"]],
+    ["Programok",["🚙 Utazás","🎬 Filmest","🍇 Szüret","🍷 Borok"]],
+    ["Saját",["🏆 Küldetések","🎁 Jutalmak","✨ Évem","👤 Profil","⚙️ Fiók"]]
+  ]){
+    put(drawer,group,"h3");
+    for(const item of items){
+      const dest=item.slice(item.indexOf(" ")+1);
+      const b=act(drawer,item,()=>{drawer.close();if(dest==="Profil")$("levelButton").click();else go(dest)});
+      links5.push([b,dest])
+    }
   }
   const go=t=>{if(t==="Gát utca")oldGat();if(t==="Étkezés"||t==="Fiók")tab("order");page=t;msg.textContent="";draw();root.scrollIntoView({block:"start"})};
   const err=e=>e.code?"Sikertelen mentés · "+e.code:e.message||"Nem sikerült menteni.";
@@ -1253,10 +1342,10 @@ function setupHub(){
   function quests(){
     const p=rows.find(x=>x.id===me);if(!p)return;
     const pet=findHub("pet_"+me)?.name||"🐣";
-    const c=panel((p.level>=10?"👑 ":p.level>=3?"⭐ ":"")+pet+" "+name(me)+" társa · "+(p.level<3?"Kölyök":p.level<10?"Kalandor":"Őrző"),"Veled fejlődik a 3. és 10. szinten.");
-    const display=put(c,pet);
+    const c=panel((p.level>=10?"👑 ":p.level>=3?"⭐ ":"")+(pet==="🐶"?"Labrador":pet)+" "+name(me)+" társa · "+(p.level<3?"Kölyök":p.level<10?"Kalandor":"Őrző"),"Veled fejlődik a 3. és 10. szinten.");
+    const display=put(c,pet);if(pet==="🐶")display.replaceChildren(face("dog"));
     display.style.cssText="text-align:center;background:#fff2da;border-radius:16px;margin-top:12px;padding:12px;font-size:"+(p.level>=10?74:p.level>=3?56:38)+"px";
-    act(bar(c),"Társ választása",()=>form("Kis kedvenc",[["name","Állat",["🐣","🐶","🐱","🐼","🦊","🐉"].map(x=>[x,x]),pet]],d=>fixed("pet_"+me,"pet",d)));
+    act(bar(c),"Társ választása",()=>form("Kis kedvenc",[["name","Állat",["🐣","🐶","🐱","🐼","🦊","🐉"].map(x=>[x,x==="🐶"?"Zsemleszínű labrador":x]),pet]],d=>fixed("pet_"+me,"pet",d)));
     panel(p.level>=50?"💎 Presztízs · családi legenda":"💎 Presztízs a 50. szinten","Különleges keret és cím · "+p.level+"/50");
     for(const i of [0,8]){
       const box=panel("Heti verseny · "+skills[i][1],"Hétfőtől vasárnapig");
@@ -1284,6 +1373,7 @@ function setupHub(){
   function home(){
     const p=rows.find(x=>x.id===me),w=wallet();
     const hero=put(body,"","div","hero4");
+    if(look==="dog"||look==="cat")hero.append(face(look));
     put(hero,"Szia, "+name(me)+"!","strong");
     if(p){
       put(hero,"LVL "+p.level+"   ·   Ma +"+p.today.reduce((a,n,i)=>a+n*skills[i][2],0)+" XP   ·   🪙 "+w.balance);
@@ -1315,6 +1405,7 @@ function setupHub(){
   }
   function draw(){
     if(!me)return;
+    for(const [b,d] of links5){b.setAttribute("aria-current",page===d?"page":"false");if(d==="Profil")b.disabled=$("levelButton").hidden}
     const legacy=["Étkezés","Gát utca","Fiók"].includes(page);
     $("logoutButton").hidden=page!=="Fiók";
     $("welcome").hidden=page!=="Fiók";
@@ -1341,7 +1432,10 @@ function setupHub(){
     feed(a,v,p){ordersData=a;stays=v;rows=p;draw()},
     session(user){
       off?.();off=null;records=[];rows=[];ordersData=[];stays=[];page="Kezdőlap";weekShift=0;me=user?.uid;msg.textContent="";body.replaceChildren();if(dlg.open)dlg.close();
-      if(!me)return;draw();
+      if(drawer.open)drawer.close();
+      if(!me){delete document.documentElement.dataset.look;return}
+      try{applyLook(localStorage.getItem("familyLook:"+me))}catch{applyLook("light")}
+      draw();
       off=onSnapshot(ref,{includeMetadataChanges:true},snap=>{
         if(snap.metadata?.hasPendingWrites||me!==user.uid)return;
         records=snap.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>msOf(b.updated)-msOf(a.updated));
