@@ -963,7 +963,7 @@ main header:has(#levelButton:not([hidden])){display:flex;align-items:center;gap:
   function update(){
     if(!me||data===null||stays===null)return;
     lastDay=dayOf(Date.now());
-    rows=score(data,stays,lastDay);hub.feed(data,stays,rows);
+    rows=score(data,stays,lastDay);trigger.hidden=!rows.some(x=>x.id===me);hub.feed(data,stays,rows);
     const p=rows.find(x=>x.id===me);if(!p)return;
     trigger.hidden=false;trigger.replaceChildren();avatar(trigger,p,54);el(trigger,"","LVL "+p.level,"strong");
     $("welcome").textContent="Szia, "+displayName(me)+"! · "+title(p);
@@ -1006,6 +1006,7 @@ function setupHub(){
   const ref=collection(db,"familyHub"),address=id=>doc(ref,id);
   const root=document.createElement("div");root.id="familyCenter";
   $("appView").prepend(root);
+  root.setAttribute("data-version","4.3");
   const nav=$("dadTab").parentElement;
   let me,off,page="Kezdőlap",rows=[],ordersData=[],stays=[],scope="home",year=new Date().getFullYear(),busy=false;
   const name=id=>defaults[id]||"Bárki";
@@ -1043,7 +1044,7 @@ function setupHub(){
   function put(parent,text="",tag="div",cls=""){
     const e=document.createElement(tag);e.className=cls;e.textContent=text;parent.append(e);return e;
   }
-  const msg=put(root,"","div","warn4");msg.style.cssText="position:sticky;top:56px;background:var(--bg);z-index:5";msg.setAttribute("role","status");
+  const msg=put(root,"","div","warn4");msg.style.cssText="position:sticky;top:72px;background:var(--bg);z-index:5";msg.setAttribute("role","status");
   const body=put(root),dlg=put(document.body,"","dialog");dlg.id="hubForm";
   const bar=p=>put(p,"","div","bar4");
   function act(p,s,fn,on=false){const b=button(s,on?"main4":"",fn);p.append(b);return b}
@@ -1098,6 +1099,40 @@ function setupHub(){
   html[data-look=dark] :is(#familyCenter .warn4,#hubForm .warn4,#gMsg,#myStatus){color:#ffb798!important;background:var(--bg)!important}
   html[data-look=dark] :is(#orderView,#dadView,#appView .gatNav,body>dialog:not(#levelSheet,#drawer5,#hubForm)){background:var(--paper)!important;color:var(--ink)!important}
   `;
+  style.textContent+=`  html[data-look]{overscroll-behavior-x:none}
+  html[data-look=light]{--bg:#f4f6f5;--paper:#fff;--line:#dce5e1;--ink:#183832;--hero:#184c42;--accent:#146250;--soft:#deeee7}
+  html[data-look] body,html[data-look] main,html[data-look] #appView{background:var(--bg)!important;color:var(--ink)!important;box-shadow:none!important}
+  html[data-look] #appView{padding:0!important}
+  html[data-look] main header:has(#levelButton:not([hidden])){display:none!important}
+  #familyCenter{color:var(--ink);font:16px/1.45 system-ui}
+  #familyCenter .rail5{padding:10px 0;gap:12px}
+  #familyCenter .rail5 button,#drawer5 .top5 button{min-height:52px;font-size:17px;border-radius:16px;padding:10px 17px}
+  html[data-look] #appView #familyCenter .rail5 button:first-child{background:var(--accent)!important;color:white!important;border:none}
+  #familyCenter .hero4{background:var(--hero);color:white;margin:4px 0 16px;padding:18px 20px}
+  #familyCenter .hero4 strong{font-size:23px;margin-bottom:4px}
+  #familyCenter .hero4 .bar4{margin:14px 0 0}
+  #familyCenter .hero4 button{flex:1;min-height:48px;color:var(--ink)}
+  #familyCenter .tiles4{gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}
+  html[data-look] #appView #familyCenter .tiles4 button{box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:5px;min-height:144px;width:100%;padding:16px;background:var(--paper)!important;border:1px solid var(--line);box-shadow:0 3px 8px #132f2506;color:var(--ink)!important}
+  #familyCenter .tiles4 strong{font-size:18px;line-height:1.2}
+  #familyCenter .tiles4 small{font-size:14px;opacity:.8}
+  #familyCenter .tiles4 .emoji4{font-size:26px;line-height:44px;width:46px;background:var(--soft);border-radius:14px;text-align:center;margin:0 0 4px}
+  #familyCenter .tiles4.more43 button{min-height:112px!important}
+  #familyCenter .bar4 button,#hubForm button{min-height:50px;font-size:16px}
+  #drawer5{width:min(365px,92vw);height:100vh;height:100dvh;padding-inline:16px;touch-action:pan-y pinch-zoom}
+  #drawer5>button{padding:14px 16px;min-height:58px;font-size:18px;background:var(--paper);margin:5px 0;border:1px solid var(--line);border-radius:16px}
+  #drawer5>button[aria-current=page]{background:var(--accent);color:white}
+  #drawer5>button:after{content:"›";margin-left:auto;font-size:22px;opacity:.65}
+  #drawer5 h3{margin:22px 4px 8px;font-size:13px}
+  #drawer5 .looks5 button{min-height:54px;font-size:16px}
+  #appView .gatNav:not([hidden]) button{min-height:58px;font-size:16px!important;border-radius:16px}
+  #appView .gatNav[hidden],#appView #gatView[hidden],#appView #orderView[hidden],#appView #dadView[hidden]{display:none!important}
+  #appView .food{min-height:112px;font-size:17px}
+  #appView button,#drawer5 button{touch-action:manipulation;-webkit-tap-highlight-color:transparent;cursor:pointer}
+  #appView button:active,#drawer5 button:active{transform:scale(.97)}
+  @media(max-width:365px){#familyCenter .tiles4{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}html[data-look] #appView #familyCenter .tiles4 button{padding:11px}#familyCenter .tiles4 strong{font-size:16px}}
+  @media(prefers-reduced-motion:no-preference){#drawer5[open]{animation:slide43 .2s ease-out}@keyframes slide43{from{transform:translateX(-100%)}to{transform:translateX(0)}}}
+`;
   let look="light";
   const rail=put(root,"","div","rail5");root.prepend(rail);
   const drawer=put(document.body,"","dialog");drawer.id="drawer5";drawer.setAttribute("aria-label","Oldalsó menü");
@@ -1105,15 +1140,16 @@ function setupHub(){
   act(top,"✕",()=>drawer.close()).setAttribute("aria-label","Bezárás");
   drawer.onclick=e=>{if(e.target===drawer&&e.clientX>=drawer.getBoundingClientRect().right)drawer.close()};
   function reveal(theme){
+    if(drawer.open)return;
     drawer.showModal();drawer.scrollTop=0;
-    if(theme)choices[look].focus({preventScroll:true})
+    if(theme){choices[look].scrollIntoView({block:"center"});choices[look].focus({preventScroll:true})}
   }
   act(rail,"☰  Menü",()=>reveal(false)).setAttribute("aria-haspopup","dialog");
   const picker=act(rail,"",()=>reveal(true));picker.setAttribute("aria-label","Téma kiválasztása");
-  put(drawer,"Megjelenés","h3");
+  const lookTitle=put(drawer,"Megjelenés","h3");
   const looks=put(drawer,"","div","looks5"),choices={},links5=[];
   function applyLook(k){
-    look=Object.hasOwn(themes,k)?k:"light";
+    look=Object.prototype.hasOwnProperty.call(themes,k)?k:"light";
     document.documentElement.dataset.look=look;
     for(const [id,b] of Object.entries(choices))b.setAttribute("aria-pressed",String(id===look));
     picker.replaceChildren(...Array.from(choices[look].childNodes,n=>n.cloneNode(true)));
@@ -1139,11 +1175,12 @@ function setupHub(){
       links5.push([b,dest])
     }
   }
+  drawer.append(lookTitle,looks);put(drawer,"Családi központ · 4.3","small");
   let meal="order",depth=0,sessionKey,swipe;
   const homePage="Kezdőlap";
   function markRoute(push){
     const route={sessionKey,page,meal,depth};
-    history[push?"pushState":"replaceState"]({...history.state,familyRoute:route},"");
+    try{history[push?"pushState":"replaceState"]({...history.state,familyRoute:route},"")}catch{depth=0}
   }
   function visit(target,sub){
     swipe=null;
@@ -1153,7 +1190,7 @@ function setupHub(){
   }
   function go(target,sub="order"){
     if(target===page&&(target!=="Étkezés"||sub===meal))return;
-    if(target===homePage&&depth>0){history.go(-depth);return}
+    if(target===homePage){depth=0;visit(homePage,"order");markRoute(false);return}
     visit(target,sub);depth++;markRoute(true);
   }
   window.addEventListener("popstate",e=>{
@@ -1165,22 +1202,24 @@ function setupHub(){
     }
     depth=r.depth;visit(r.page,r.meal);
   });
-  // Safari kezeli a képernyő legszéléről indított gesztust.
+  // A menü megnyitása nem függ az előzményektől vagy az aktuális oldaltól.
   document.addEventListener("touchstart",e=>{
     swipe=null;
-    if(!me||!depth||e.touches.length!==1||document.querySelector("dialog[open]")||
-      e.target.closest("input,textarea,select,[contenteditable=true]"))return;
+    if(!me||e.touches.length!==1||e.target.closest?.("input,textarea,select,[contenteditable=true]"))return;
+    if(!drawer.open&&document.querySelector("dialog[open]"))return;
     const {clientX:x,clientY:y}=e.touches[0];
-    if(x<32&&!navigator.standalone&&!window.matchMedia("(display-mode: standalone)").matches)return;
-    if(x<=window.innerWidth*.5)swipe={x,y,time:e.timeStamp};
-  },{passive:true});
-  document.addEventListener("touchcancel",()=>{swipe=null},{passive:true});
+    if(drawer.open||x<=window.innerWidth*.55)swipe={x,y,closing:!!drawer.open};
+  },{passive:true,capture:true});
+  document.addEventListener("touchcancel",()=>{swipe=null},{passive:true,capture:true});
   document.addEventListener("touchend",e=>{
     const start=swipe;swipe=null;
-    if(!start||e.touches.length||e.timeStamp-start.time>850||!depth||!me)return;
+    if(!start||e.touches.length||!me||start.closing!==!!drawer.open)return;
     const dx=e.changedTouches[0].clientX-start.x,dy=e.changedTouches[0].clientY-start.y;
-    if(dx>=70&&dx>2*Math.abs(dy)&&!document.querySelector("dialog[open]"))history.back();
-  },{passive:true});
+    if(Math.abs(dx)<55||Math.abs(dx)<1.65*Math.abs(dy))return;
+    if(start.closing?dx>0:dx<0)return;
+    if(e.cancelable)e.preventDefault();
+    if(start.closing)drawer.close();else reveal(false);
+  },{passive:false,capture:true});
   const err=e=>e.code?"Sikertelen mentés · "+e.code:e.message||"Nem sikerült menteni.";
   async function run(fn,ok="Mentve ✓"){
     if(busy)return;busy=true;msg.textContent="Mentés…";
@@ -1437,8 +1476,11 @@ function setupHub(){
     for(const [icon,s,hint,color] of tiles){
       const b=act(grid,"",()=>go(s));b.style.background=color;put(b,icon,"div","emoji4");put(b,s,"strong");put(b,hint,"small")
     }
-    const links=bar(body);
-    for(const s of ["🚙 Utazás","🎬 Filmest","📖 Receptek","🍇 Szüret","🍷 Borok","✨ Évem","🔔 Jelzések","⚙️ Fiók"])act(links,s,()=>go(s.split(" ").at(-1)));
+    put(body,"További lehetőségek","h3");
+    const links=put(body,"","div","tiles4 more43");
+    for(const s of ["🚙 Utazás","🎬 Filmest","📖 Receptek","🍇 Szüret","🍷 Borok","✨ Évem","🔔 Jelzések","⚙️ Fiók"]){
+      const [icon,dest]=s.split(" "),b=act(links,"",()=>go(dest));put(b,icon,"div","emoji4");put(b,dest,"strong");
+    }
     put(body,"Családi események","h3");
     const events=records.filter(x=>["home","gat","task","menu","movie","reward","ride","harvest","recipe"].includes(x.t)).map(x=>[msOf(x.updated),name(x.actor)+" · "+(x.done?"✓ ":"")+(x.t==="reward"?prizes[x.name]?.[0]:x.name)]);
     for(const o of ordersData)events.push([msOf(o.changedAt||o.createdAt),o.food+" · "+labels[o.status]]);
