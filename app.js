@@ -51,7 +51,7 @@ for (const [emoji,name] of foods) {
 function tab(which) {
   for (const id of ["order","dad","gat"]) {
     $(id+"View").hidden = id !== which;
-    $(id+"Tab").classList.toggle("active", id === which);
+    if(id!=="gat")$(id+"Tab").classList.toggle("active", id === which);
   }
 }
 $("orderTab").onclick = () => tab("order");
@@ -390,12 +390,11 @@ function setupGat() {
   root.id="gatView";root.hidden=true;
   const nav=$("dadTab").parentElement;
   nav.classList.add("gatNav");
-  const b=button("🏠 Gát utca","",()=>{tab("gat");paint()});
-  b.id="gatTab";nav.append(b);
   $("dadView").after(root);
   root.innerHTML=`
 <style>
-.gatNav{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:4px!important}
+#appView .gatNav[hidden]{display:none!important}
+.gatNav{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:4px!important}
 .gatNav button{font-size:clamp(12px,3.3vw,15px)!important;width:100%!important;min-width:0;padding:10px 2px!important;white-space:normal!important;margin:0!important;line-height:1.35}
 #gatView[hidden],#gatView [hidden]{display:none!important}
 #gatView{font:15px/1.45 system-ui;color:#442b20;text-align:left;color-scheme:light;--o:#ad430c;overflow-wrap:anywhere}
@@ -647,7 +646,7 @@ function setupGat() {
     void save(edit,state,fields);
   };
   function fail(e){msg("Naptárhiba: "+e.code)}
-  return user=>{
+  const sync=user=>{
     stop.forEach(fn=>fn());stop=[];visits=[];closed=[];loaded=0;msg("");form();tab("order");
     if(!user)return;
     stop.push(onSnapshot(config,s=>{closed=s.data()?.closed||[];loaded|=1;paint()},fail));
@@ -657,6 +656,7 @@ function setupGat() {
       loaded|=2;paint();
     },fail));
   };
+  sync.paint=paint;return sync;
 }
 // Csak a már mentett eseményekből számítunk pontszámot.
 const dayMs=86400000;
@@ -1139,7 +1139,48 @@ function setupHub(){
       links5.push([b,dest])
     }
   }
-  const go=t=>{if(t==="Gát utca")oldGat();if(t==="Étkezés"||t==="Fiók")tab("order");page=t;msg.textContent="";draw();root.scrollIntoView({block:"start"})};
+  let meal="order",depth=0,sessionKey,swipe;
+  const homePage="Kezdőlap";
+  function markRoute(push){
+    const route={sessionKey,page,meal,depth};
+    history[push?"pushState":"replaceState"]({...history.state,familyRoute:route},"");
+  }
+  function visit(target,sub){
+    swipe=null;
+    page=target;meal=sub;
+    if(page==="Gát utca")syncGat.paint();
+    msg.textContent="";draw();root.scrollIntoView({block:"start"});
+  }
+  function go(target,sub="order"){
+    if(target===page&&(target!=="Étkezés"||sub===meal))return;
+    if(target===homePage&&depth>0){history.go(-depth);return}
+    visit(target,sub);depth++;markRoute(true);
+  }
+  window.addEventListener("popstate",e=>{
+    if(!me)return;
+    const r=e.state?.familyRoute;
+    for(const popup of document.querySelectorAll("dialog[open]"))popup.close();
+    if(r?.sessionKey!==sessionKey){
+      depth=0;visit(homePage,"order");markRoute(false);return
+    }
+    depth=r.depth;visit(r.page,r.meal);
+  });
+  // Safari kezeli a képernyő legszéléről indított gesztust.
+  document.addEventListener("touchstart",e=>{
+    swipe=null;
+    if(!me||!depth||e.touches.length!==1||document.querySelector("dialog[open]")||
+      e.target.closest("input,textarea,select,[contenteditable=true]"))return;
+    const {clientX:x,clientY:y}=e.touches[0];
+    if(x<32&&!navigator.standalone&&!window.matchMedia("(display-mode: standalone)").matches)return;
+    if(x<=window.innerWidth*.5)swipe={x,y,time:e.timeStamp};
+  },{passive:true});
+  document.addEventListener("touchcancel",()=>{swipe=null},{passive:true});
+  document.addEventListener("touchend",e=>{
+    const start=swipe;swipe=null;
+    if(!start||e.touches.length||e.timeStamp-start.time>850||!depth||!me)return;
+    const dx=e.changedTouches[0].clientX-start.x,dy=e.changedTouches[0].clientY-start.y;
+    if(dx>=70&&dx>2*Math.abs(dy)&&!document.querySelector("dialog[open]"))history.back();
+  },{passive:true});
   const err=e=>e.code?"Sikertelen mentés · "+e.code:e.message||"Nem sikerült menteni.";
   async function run(fn,ok="Mentve ✓"){
     if(busy)return;busy=true;msg.textContent="Mentés…";
@@ -1409,8 +1450,8 @@ function setupHub(){
     const legacy=["Étkezés","Gát utca","Fiók"].includes(page);
     $("logoutButton").hidden=page!=="Fiók";
     $("welcome").hidden=page!=="Fiók";
-    nav.hidden=page==="Fiók";
-    if(page==="Fiók")tab("none");
+    nav.hidden=page!=="Étkezés";
+    tab(page==="Étkezés"?meal:page==="Gát utca"?"gat":"none");
     $("appView").classList.toggle("hubPage",!legacy);
     for(const e of [pushButton,dinnerButton]){const show=e===pushButton?page==="Fiók":page==="Étkezés";e.hidden=!show;e.style.display=show?"block":"none"}
     body.replaceChildren();
@@ -1425,14 +1466,14 @@ function setupHub(){
   let lastUTC=utcDay();
   function checkDay(){if(lastUTC!==utcDay()){lastUTC=utcDay();draw()}}
   document.addEventListener("visibilitychange",checkDay);setInterval(checkDay,60000);
-  const oldGat=$("gatTab").onclick;
-  $("gatTab").onclick=()=>{page="Gát utca";oldGat();draw()};
-  for(const id of ["order","dad"])$(id+"Tab").onclick=()=>{page="Étkezés";tab(id);draw()};
+  for(const id of ["order","dad"])$(id+"Tab").onclick=()=>go("Étkezés",id);
   return {
     feed(a,v,p){ordersData=a;stays=v;rows=p;draw()},
     session(user){
       off?.();off=null;records=[];rows=[];ordersData=[];stays=[];page="Kezdőlap";weekShift=0;me=user?.uid;msg.textContent="";body.replaceChildren();if(dlg.open)dlg.close();
       if(drawer.open)drawer.close();
+      swipe=null;meal="order";depth=0;sessionKey=Date.now()+"-"+Math.random();
+      if(me)markRoute(false);
       if(!me){delete document.documentElement.dataset.look;return}
       try{applyLook(localStorage.getItem("familyLook:"+me))}catch{applyLook("light")}
       draw();
