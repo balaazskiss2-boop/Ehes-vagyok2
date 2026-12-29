@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#fff0d9">
   <link rel="manifest" href="manifest.json">
   <title>Éhes vagyok</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=51">
 </head>
 <body>
   <main class="app">
@@ -59,9 +59,20 @@
       </section>
     </section>
 
-    <footer>❤️ Készült szeretettel</footer>
+    <footer>❤️ Készült szeretettel
+      <div id="buildInfo" style="margin-top:8px">5.1 · Betöltés…</div>
+    </footer>
   </main>
 
-  <script type="module" src="./app.js?v=4"></script>
+  <script>
+    window.addEventListener("load",function(){
+      const info=document.getElementById("buildInfo");
+      const hub=document.getElementById("familyCenter");
+      const version=hub && hub.getAttribute("data-version");
+      info.textContent=version==="5.1" ? "Családi központ · 5.1" :
+        "Az 5.1 betöltése nem sikerült. " + (version ? "Futó verzió: "+version : "Ellenőrizd az internetkapcsolatot.");
+    });
+  </script>
+  <script type="module" src="./app.js?v=51"></script>
 </body>
 </html>
