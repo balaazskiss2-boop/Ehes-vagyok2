@@ -83,10 +83,94 @@ pushButton.style.cssText = "background:#b94a0a;color:white;border:0;border-radiu
 const notice = document.createElement("div");
 notice.setAttribute("role","status");
 notice.style.cssText = "white-space:pre-line;overflow-wrap:anywhere;margin-bottom:8px";
-$("welcome").after(pushButton,notice);
+const family = [
+  "yb1U4AgziBOCKKu50Bo25k3jzVi1",
+  "FRzch7I6pxVfn9B4etGd3nbKNn02",
+  "87E4ML1nMwWHm8z4QJdiupec0Y92",
+  "5Ym1b3E0q7N0bl9ZfFTAYFHXfJs2"
+];
+const defaults = Object.fromEntries(family.map((uid,i)=>[uid,["Bence","Anya","Apa","Balázs"][i]]));
+const known = new Map();
+let activeDialog;
+const dinnerButton = button("🔔 Gyertek enni!", "", () => choose());
+dinnerButton.style.cssText = "display:block;width:100%;margin:4px 0 12px;padding:14px;border:0;border-radius:14px;background:#a53d12;color:white;font:bold 17px system-ui;cursor:pointer";
+$("welcome").after(pushButton,dinnerButton,notice);
+
+function displayName(uid) {
+  return defaults[uid] || known.get(uid) || uid.slice(0,4);
+}
+
+function choose(id,order) {
+  const user = auth.currentUser;
+  if (!user || activeDialog) return;
+  const dialog = document.createElement("dialog");
+  activeDialog = dialog;
+  dialog.style.cssText = "box-sizing:border-box;width:min(92vw,420px);max-height:88vh;overflow:auto;border:none;border-radius:22px;padding:20px;background:#fff9f0;color:#342519;font:16px system-ui;box-shadow:0 12px 70px #0005;margin:auto";
+  function add(tag,text,css) {
+    const el = document.createElement(tag);
+    el.textContent = text;
+    el.style.cssText = css || "";
+    dialog.append(el);
+    return el;
+  }
+  dialog.setAttribute("aria-label","Értesítés címzettjei");
+  add("h2",order ? "🎉 Elkészült az étel!" : "🔔 Gyertek enni!","margin:0 0 8px;font-size:22px;color:inherit");
+  if (order) add("p",order.food,"overflow-wrap:anywhere;margin:0 0 8px");
+  add("p","Kinek küldjünk értesítést?","font-weight:600");
+  function check(name,selected) {
+    const row = add("label","","display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #e8dfd4;cursor:pointer;color:inherit;overflow-wrap:anywhere");
+    const box = document.createElement("input");
+    box.type="checkbox";
+    box.checked=selected;
+    box.style.cssText="appearance:auto;display:block;width:21px;height:21px;flex:none;margin:0;accent-color:#197245";
+    row.append(box,name);
+    return box;
+  }
+  const all = check("Mindenkinek (4 fő)",false);
+  const items = family.map(uid=>{
+    const owner = order?.createdBy === uid;
+    const me = user.uid === uid;
+    const name = displayName(uid)+(me ? " (én)" : "")+(owner ? " · rendelő" : "");
+    return {uid,box:check(name,order ? owner : !me)};
+  });
+  const selectedIds = () => items.filter(it=>it.box.checked).map(it=>it.uid);
+  const send = button("","",async ()=>{
+    const recipients = selectedIds();
+    if (!recipients.length || send.disabled || auth.currentUser?.uid!==user.uid) return;
+    send.disabled = true;
+    dialog.close();
+    notice.textContent = "Küldés folyamatban…";
+    if (order) await change(id,"ready",recipients);
+    else {
+      dinnerButton.disabled = true;
+      try { await notify(user,undefined,"dinner",recipients); }
+      finally { dinnerButton.disabled = false; }
+    }
+  });
+  send.style.cssText="margin-top:14px;width:100%;background:#197245;color:white;padding:14px 6px;border:0;border-radius:12px;font:bold 16px system-ui";
+  const cancel = button("Mégse","",()=>dialog.close());
+  cancel.style.cssText="width:100%;padding:12px;background:transparent;color:#52331c;border:none;font:16px system-ui";
+  dialog.append(send,cancel);
+  function refresh() {
+    const n = selectedIds().length;
+    all.checked = n === items.length;
+    all.indeterminate = n>0 && !all.checked;
+    send.disabled = !n;
+    send.style.opacity = n ? "1" : ".5";
+    send.textContent = (order ? "Készre jelölés és küldés" : "Értesítés küldése")+" ("+n+" fő)";
+  }
+  all.onchange = ()=>{ for (const {box} of items) box.checked=all.checked; refresh(); };
+  for (const {box} of items) box.onchange = refresh;
+  refresh();
+  dialog.addEventListener("close",()=>{ activeDialog=null; dialog.remove(); });
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
 
 // Az értesítés külön kérés. A mentést soha nem ismételjük meg miatta.
-async function notify(user,orderId,status) {
+async function notify(user,orderId,status,recipients) {
+  const prefix = status==="dinner" ? "" : "Mentve. ";
   const current = () => auth.currentUser?.uid === user.uid;
   if (!current()) return;
   try {
@@ -95,21 +179,25 @@ async function notify(user,orderId,status) {
     const response = await fetch(endpoint,{
       method:"POST",redirect:"error",keepalive:true,
       headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},
-      body:JSON.stringify({orderId,status})
+      body:JSON.stringify({orderId,status,recipients})
     });
     const data = await response.json();
     if (!current()) return;
     if (!response.ok) {
-      notice.textContent = "Mentve. Az értesítésküldés hibakódja: " + (data.error || response.status);
+      notice.textContent = prefix + "Az értesítésküldés hibakódja: " + (data.error || response.status);
+    } else if (data.duplicate) {
+      notice.textContent = prefix + "A jelzést már elküldtük.";
     } else if (data.reason === "NO_DEVICES") {
-      notice.textContent = "Mentve. A címzetteknél még nincs regisztrált készülék.";
+      notice.textContent = prefix + "A címzetteknél még nincs regisztrált készülék.";
     } else if (data.failed) {
-      notice.textContent = "Mentve. Néhány készülékre nem sikerült elküldeni az értesítést.";
+      notice.textContent = prefix + "Néhány készülékre nem sikerült elküldeni az értesítést.";
+    } else if (data.missing) {
+      notice.textContent = prefix + "Elküldve. Regisztrált készülék nélküli címzettek száma: "+data.missing;
     } else if (data.sent > 0) {
-      notice.textContent = "Mentve. A Firebase átvette az értesítést. Készülékek száma: " + data.sent;
+      notice.textContent = prefix + "A Firebase átvette az értesítést. Készülékek száma: " + data.sent;
     }
   } catch {
-    if (current()) notice.textContent = "Mentve. Az értesítés küldését nem sikerült ellenőrizni.";
+    if (current()) notice.textContent = prefix + "Az értesítés küldését nem sikerült ellenőrizni.";
   }
 }
 
@@ -136,7 +224,7 @@ $("sendOrder").onclick = async () => {
   }
 };
 
-async function change(id,status) {
+async function change(id,status,recipients) {
   const user = auth.currentUser;
   if (!user || busy.has(id)) return;
   busy.add(id);
@@ -150,7 +238,7 @@ async function change(id,status) {
       tx.update(ref,{status,changedBy:user.uid,changedAt:serverTimestamp()});
       return true;
     });
-    if (changed) void notify(user,id,status);
+    if (changed) void notify(user,id,status,recipients);
     else notice.textContent = "A rendelés állapota közben megváltozott.";
   } catch {
     notice.textContent = "Nem sikerült módosítani a rendelést. Ellenőrizd az internetkapcsolatot!";
@@ -164,6 +252,7 @@ function render(snapshot) {
   list.replaceChildren();
   snapshot.forEach(s => {
     const o = s.data();
+    if (o.createdByEmail && !known.has(o.createdBy)) known.set(o.createdBy,o.createdByEmail);
     if (!o.food) return;
     const card = document.createElement("article");
     card.className = "order";
@@ -184,7 +273,7 @@ function render(snapshot) {
         button("❌ Elutasítom","reject",()=>change(s.id,"rejected")));
       card.append(row);
     } else if (o.status === "accepted") {
-      card.append(button("☑️ Elkészült!","done",()=>change(s.id,"ready")));
+      card.append(button("☑️ Elkészült!","done",()=>choose(s.id,o)));
     }
     list.append(card);
   });
@@ -289,6 +378,11 @@ onAuthStateChanged(auth,user => {
   $("password").value = "";
   $("myStatus").textContent = $("loginMessage").textContent = notice.textContent = "";
   $("welcome").textContent = user ? "Szia! "+user.email+" ❤️" : "";
+  activeDialog?.close();
+  known.clear();
+  if (user) known.set(user.uid,user.email);
+  dinnerButton.hidden = !user;
+  dinnerButton.style.display = user ? "block" : "none";
   pushButton.hidden = !user;
   showPush(false);
   if (!user) return;
